@@ -1,0 +1,115 @@
+Fix gameplay issues and implement new world system.
+
+IMPORTANT:
+
+* Do NOT rewrite everything
+* Keep existing structure
+* Mobile-friendly UI
+
+---
+
+## PART 1: BUG FIXES & IMPROVEMENTS
+
+1. Movement during combat:
+
+* Problem: When encountering an enemy, player cannot move anymore
+* Fix:
+
+  * Player should ALWAYS be able to move
+  * Combat is optional, not forced
+
+2. Steps system:
+
+* Add "steps left" system
+* Display steps left under "Players online"
+* Steps decrease when moving
+
+3. Dice button animation:
+
+* Add real dice roll animation when clicking dice button
+* Simple animation is enough (rotation or changing numbers)
+
+4. Monster cleanup:
+
+* Problem: spawned monsters remain after death
+* Fix:
+
+  * Remove monster from game when HP <= 0
+  * Ensure tab system (Players/Monsters) still works after removal
+
+5. Message duration:
+
+* All messages should disappear after 0.8 seconds
+
+6. Monster icons:
+
+* Monsters must have different icons than players
+* Use simple visual difference (color or emoji)
+
+7. UI:
+
+* Show:
+
+  * Players online (top)
+  * Steps left (below it)
+
+---
+
+## PART 2: WORLD SYSTEM (CORE FEATURE)
+
+Implement two worlds:
+
+1. Wilderness:
+
+* Purpose:
+
+  * PvP
+  * resource gathering
+  * exploration
+
+* Features:
+
+  * Randomly generated map
+  * Random monsters
+  * Random resources
+  * Random quests
+
+* Timer:
+
+  * Wilderness lasts 1 minute
+  * After 1 minute:
+
+    * world collapses
+    * all players are teleported back to housing
+    * a NEW wilderness is generated
+
+* Size scaling:
+
+  * Base size: 20x20
+  * For each active player:
+
+    * increase map size by 2%
+
+2. Housing World:
+
+* Player base (safe zone)
+* Features:
+
+  * Leaderboards
+  * Auction house
+  * Crafting
+* No PvP
+
+3. Returning Home:
+
+* Player can manually return from wilderness
+* Add button: "Return Home"
+* Takes 10 seconds (timer before teleport)
+
+---
+
+OUTPUT:
+
+* Clean code changes
+* Explain where logic is added
+* Keep systems modular

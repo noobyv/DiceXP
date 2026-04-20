@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
-import { db, playersTable } from "@workspace/db";
+import { db, pool, playersTable, spawnedEnemiesTable } from "@workspace/db";
 import {
   AttackEnemyParams,
   GetEncounterParams,
@@ -113,6 +113,13 @@ router.post("/combat/:id/attack", async (req, res): Promise<void> => {
     .where(eq(playersTable.id, params.data.id))
     .returning();
 
+  if (enemyDefeated || playerDied) {
+    await pool.query(
+      "DELETE FROM spawned_enemies WHERE x = $1 AND y = $2 AND name = $3",
+      [player.x, player.y, player.enemyName]
+    );
+  }
+
   const enemyForResponse = enemyDefeated || playerDied
     ? { name: player.enemyName, hp: 0, maxHp: player.enemyMaxHp, level: player.enemyLevel }
     : { name: player.enemyName, hp: Math.max(0, newEnemyHp), maxHp: player.enemyMaxHp, level: player.enemyLevel };
@@ -150,6 +157,11 @@ router.post("/combat/attack-player", async (req, res): Promise<void> => {
 
   if (!attacker || !target) {
     res.status(400).json({ error: "Player not found" });
+    return;
+  }
+
+  if (attacker.world === "housing" || target.world === "housing") {
+    res.status(400).json({ error: "PvP is disabled in the Housing world" });
     return;
   }
 

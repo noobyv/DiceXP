@@ -20,6 +20,7 @@ export const playersTable = pgTable("players", {
   enemyLevel: integer("enemy_level"),
   dungeonReturnX: integer("dungeon_return_x"),
   dungeonReturnY: integer("dungeon_return_y"),
+  world: text("world").notNull().default("wilderness"),
 });
 
 export const insertPlayerSchema = createInsertSchema(playersTable).omit({
