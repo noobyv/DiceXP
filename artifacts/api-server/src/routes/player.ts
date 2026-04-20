@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
-import { db, playersTable } from "@workspace/db";
+import { eq, and } from "drizzle-orm";
+import { db, playersTable, tilesTable, spawnedEnemiesTable } from "@workspace/db";
 import {
   CreatePlayerBody,
   MovePlayerBody,
@@ -13,6 +13,8 @@ const router: IRouter = Router();
 
 const MAP_MIN = 0;
 const MAP_MAX = 20;
+
+const ADMIN_CODE = process.env.ADMIN_CODE ?? "SHADOW_MOD";
 
 const ENEMY_POOL = [
   { name: "Goblin", baseHp: 25 },
@@ -36,6 +38,7 @@ function getPlayerFromRow(row: typeof playersTable.$inferSelect) {
     potions: row.potions,
     level: row.level,
     xp: row.xp,
+    role: row.role,
   };
 }
 
@@ -62,8 +65,14 @@ router.get("/players", async (_req, res): Promise<void> => {
     level: p.level,
     x: p.x,
     y: p.y,
+    role: p.role,
   }));
   res.json(summaries);
+});
+
+router.get("/tiles", async (_req, res): Promise<void> => {
+  const tiles = await db.select().from(tilesTable);
+  res.json(tiles.map((t) => ({ id: t.id, x: t.x, y: t.y, tileType: t.tileType })));
 });
 
 router.get("/player/:id", async (req, res): Promise<void> => {
@@ -89,6 +98,7 @@ router.post("/player/create", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  const role = parsed.data.adminCode === ADMIN_CODE ? "moderator" : "player";
   const [player] = await db
     .insert(playersTable)
     .values({
@@ -101,6 +111,7 @@ router.post("/player/create", async (req, res): Promise<void> => {
       potions: 3,
       level: 1,
       xp: 0,
+      role,
     })
     .returning();
   res.status(201).json(getPlayerFromRow(player));
@@ -136,17 +147,30 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
   const updates: Partial<typeof playersTable.$inferInsert> = { x, y };
 
   if (!player.enemyHp) {
-    const encounter = rollEncounter(player.level);
-    if (encounter) {
-      updates.enemyName = encounter.name;
-      updates.enemyHp = encounter.hp;
-      updates.enemyMaxHp = encounter.maxHp;
-      updates.enemyLevel = encounter.level;
+    const [spawned] = await db
+      .select()
+      .from(spawnedEnemiesTable)
+      .where(and(eq(spawnedEnemiesTable.x, x), eq(spawnedEnemiesTable.y, y)));
+
+    if (spawned) {
+      const maxHp = spawned.level * 30;
+      updates.enemyName = spawned.name;
+      updates.enemyHp = maxHp;
+      updates.enemyMaxHp = maxHp;
+      updates.enemyLevel = spawned.level;
     } else {
-      updates.enemyName = null;
-      updates.enemyHp = null;
-      updates.enemyMaxHp = null;
-      updates.enemyLevel = null;
+      const encounter = rollEncounter(player.level);
+      if (encounter) {
+        updates.enemyName = encounter.name;
+        updates.enemyHp = encounter.hp;
+        updates.enemyMaxHp = encounter.maxHp;
+        updates.enemyLevel = encounter.level;
+      } else {
+        updates.enemyName = null;
+        updates.enemyHp = null;
+        updates.enemyMaxHp = null;
+        updates.enemyLevel = null;
+      }
     }
   }
 

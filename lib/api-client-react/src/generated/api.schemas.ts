@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 export interface HealthStatus {
   status: string;
@@ -24,6 +24,7 @@ export interface Player {
   potions: number;
   level: number;
   xp: number;
+  role: string;
 }
 
 export interface PlayerSummary {
@@ -34,10 +35,12 @@ export interface PlayerSummary {
   level: number;
   x: number;
   y: number;
+  role: string;
 }
 
 export interface CreatePlayerBody {
   name: string;
+  adminCode?: string;
 }
 
 export type MovePlayerBodyDirection =
@@ -93,4 +96,65 @@ export interface PvpCombatResult {
 export interface EncounterResult {
   hasEnemy: boolean;
   enemy: Enemy | null;
+}
+
+export type TileTileType = (typeof TileTileType)[keyof typeof TileTileType];
+
+export const TileTileType = {
+  city: "city",
+  wilderness: "wilderness",
+  dungeon: "dungeon",
+} as const;
+
+export interface Tile {
+  id: number;
+  x: number;
+  y: number;
+  tileType: TileTileType;
+}
+
+export interface SpawnedEnemy {
+  id: number;
+  x: number;
+  y: number;
+  name: string;
+  level: number;
+}
+
+export type AdminCreateTileBodyTileType =
+  (typeof AdminCreateTileBodyTileType)[keyof typeof AdminCreateTileBodyTileType];
+
+export const AdminCreateTileBodyTileType = {
+  city: "city",
+  wilderness: "wilderness",
+  dungeon: "dungeon",
+} as const;
+
+export interface AdminCreateTileBody {
+  playerId: number;
+  x: number;
+  y: number;
+  tileType: AdminCreateTileBodyTileType;
+}
+
+export interface AdminSpawnEnemyBody {
+  playerId: number;
+  x: number;
+  y: number;
+  enemyName: string;
+  level: number;
+}
+
+export type AdminGiveItemBodyItemType =
+  (typeof AdminGiveItemBodyItemType)[keyof typeof AdminGiveItemBodyItemType];
+
+export const AdminGiveItemBodyItemType = {
+  potion: "potion",
+} as const;
+
+export interface AdminGiveItemBody {
+  playerId: number;
+  targetName: string;
+  itemType: AdminGiveItemBodyItemType;
+  amount: number;
 }

@@ -3,6 +3,7 @@ import {
   useGetPlayer,
   useGetPlayers,
   useGetEncounter,
+  useGetTiles,
   useCreatePlayer,
   useMovePlayer,
   useUsePotion,
@@ -11,8 +12,9 @@ import {
   getGetPlayerQueryKey,
   getGetEncounterQueryKey,
   getGetPlayersQueryKey,
+  getGetTilesQueryKey,
 } from "@workspace/api-client-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
 import {
   Shield,
@@ -35,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import AdminPanel from "./admin-panel";
 
 const PLAYER_ID_KEY = "freewar_player_id";
 
@@ -43,6 +46,12 @@ function rollDice(): number {
 }
 
 const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+
+const TILE_COLORS: Record<string, string> = {
+  city: "bg-amber-900/60",
+  wilderness: "bg-[#1f291e]",
+  dungeon: "bg-red-950/60",
+};
 
 export default function Game() {
   const queryClient = useQueryClient();
@@ -53,6 +62,8 @@ export default function Game() {
     return stored ? parseInt(stored, 10) : null;
   });
   const [playerName, setPlayerName] = useState("");
+  const [adminCode, setAdminCode] = useState("");
+  const [showAdminCode, setShowAdminCode] = useState(false);
   const [combatLog, setCombatLog] = useState<string[]>([]);
   const [diceValue, setDiceValue] = useState<number | null>(null);
   const [stepsLeft, setStepsLeft] = useState(0);
@@ -70,6 +81,9 @@ export default function Game() {
   const { data: allPlayers } = useGetPlayers({
     query: { enabled, queryKey: getGetPlayersQueryKey(), refetchInterval: 4000 },
   });
+  const { data: tiles } = useGetTiles({
+    query: { enabled, queryKey: getGetTilesQueryKey(), refetchInterval: 10000 },
+  });
 
   const createPlayerMutation = useCreatePlayer();
   const moveMutation = useMovePlayer();
@@ -84,16 +98,25 @@ export default function Game() {
     queryClient.invalidateQueries({ queryKey: getGetPlayersQueryKey() });
   }, [myPlayerId, queryClient]);
 
+  const refreshWorld = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: getGetTilesQueryKey() });
+    refreshGameState();
+  }, [queryClient, refreshGameState]);
+
   const handleCreatePlayer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!playerName.trim()) return;
     createPlayerMutation.mutate(
-      { data: { name: playerName } },
+      { data: { name: playerName, adminCode: adminCode || undefined } },
       {
         onSuccess: (newPlayer) => {
           localStorage.setItem(PLAYER_ID_KEY, String(newPlayer.id));
           setMyPlayerId(newPlayer.id);
-          toast({ title: "Character Created", description: "Your journey begins." });
+          if (newPlayer.role === "moderator") {
+            toast({ title: "Moderator Character Created", description: "Admin powers unlocked." });
+          } else {
+            toast({ title: "Character Created", description: "Your journey begins." });
+          }
         },
         onError: () => {
           toast({ title: "Failed to create character", variant: "destructive" });
@@ -203,7 +226,6 @@ export default function Game() {
     setCombatLog([]);
   };
 
-  // --- Loading state ---
   if (myPlayerId !== null && isPlayerLoading) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-background">
@@ -212,7 +234,6 @@ export default function Game() {
     );
   }
 
-  // --- No player / creation screen ---
   if (myPlayerId === null || playerError || !player) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center p-4 bg-background">
@@ -234,6 +255,27 @@ export default function Game() {
                   autoFocus
                 />
               </div>
+              {showAdminCode ? (
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-muted-foreground">Moderator Code (optional)</label>
+                  <Input
+                    value={adminCode}
+                    onChange={(e) => setAdminCode(e.target.value)}
+                    placeholder="Enter code..."
+                    type="password"
+                    className="bg-background border-border text-foreground h-10 text-sm"
+                    disabled={createPlayerMutation.isPending}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground/40 hover:text-muted-foreground transition-colors"
+                  onClick={() => setShowAdminCode(true)}
+                >
+                  I am a moderator
+                </button>
+              )}
               <Button
                 type="submit"
                 className="w-full h-14 text-base"
@@ -248,9 +290,13 @@ export default function Game() {
     );
   }
 
-  // --- Map grid ---
   const MAP_SIZE = 7;
   const HALF_MAP = Math.floor(MAP_SIZE / 2);
+
+  const tileMap = new Map<string, string>();
+  for (const t of tiles ?? []) {
+    tileMap.set(`${t.x},${t.y}`, t.tileType);
+  }
 
   const otherPlayers = (allPlayers ?? []).filter((p) => p.id !== myPlayerId);
   const playersAtMyPosition = otherPlayers.filter((p) => p.x === player.x && p.y === player.y);
@@ -264,19 +310,21 @@ export default function Game() {
       const isMe = worldX === player.x && worldY === player.y;
       const playersHere = otherPlayers.filter((p) => p.x === worldX && p.y === worldY);
 
-      const noise = Math.abs((worldX * 13 + worldY * 27) % 3);
-      let bgColor = "bg-zinc-800";
-      if (noise === 0) bgColor = "bg-[#1f291e]";
-      else if (noise === 1) bgColor = "bg-[#2d241c]";
+      const customTile = tileMap.get(`${worldX},${worldY}`);
+      let bgColor: string;
+      if (customTile) {
+        bgColor = TILE_COLORS[customTile] ?? "bg-zinc-800";
+      } else {
+        const noise = Math.abs((worldX * 13 + worldY * 27) % 3);
+        bgColor = noise === 0 ? "bg-[#1f291e]" : noise === 1 ? "bg-[#2d241c]" : "bg-zinc-800";
+      }
 
       grid.push(
         <div
           key={`${worldX},${worldY}`}
           className={`aspect-square flex items-center justify-center border border-border/30 relative ${bgColor} ${isMe ? "ring-2 ring-primary z-10" : ""}`}
         >
-          {isMe && (
-            <Shield className="w-4 h-4 text-primary fill-primary" />
-          )}
+          {isMe && <Shield className="w-4 h-4 text-primary fill-primary" />}
           {!isMe && playersHere.length > 0 && (
             <div className="flex items-center justify-center">
               <User className="w-3 h-3 text-amber-400" />
@@ -290,13 +338,20 @@ export default function Game() {
     }
   }
 
+  const isModerator = player.role === "moderator";
+
   return (
     <div className="min-h-[100dvh] flex flex-col max-w-md mx-auto bg-background text-foreground border-x border-border">
 
       {/* Stats Bar */}
       <div className="p-3 bg-card border-b border-border sticky top-0 z-20">
         <div className="flex justify-between items-center mb-1">
-          <h2 className="font-serif text-base text-primary truncate">{player.name}</h2>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h2 className="font-serif text-base text-primary truncate">{player.name}</h2>
+            {isModerator && (
+              <span className="text-[9px] font-bold text-violet-400 bg-violet-950/50 border border-violet-700/40 px-1 py-0.5 rounded shrink-0">MOD</span>
+            )}
+          </div>
           <div className="flex items-center gap-3 text-xs shrink-0">
             <span className="flex items-center gap-1 text-emerald-400">
               <Sparkles className="w-3 h-3" /> Lvl {player.level}
@@ -337,6 +392,14 @@ export default function Game() {
               {grid}
             </div>
           </CardContent>
+          {/* Tile legend if any custom tiles visible */}
+          {(tiles ?? []).length > 0 && (
+            <div className="px-3 pb-2 flex gap-3 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-amber-900/60 inline-block" />City</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#1f291e] inline-block" />Wilderness</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-950/60 inline-block" />Dungeon</span>
+            </div>
+          )}
         </Card>
 
         {/* Other players at same position */}
@@ -419,11 +482,20 @@ export default function Game() {
         )}
       </div>
 
+      {/* Admin Panel (moderators only) */}
+      {isModerator && (
+        <AdminPanel
+          playerId={player.id}
+          currentX={player.x}
+          currentY={player.y}
+          onWorldChanged={refreshWorld}
+        />
+      )}
+
       {/* Controls */}
       <div className="p-3 bg-card border-t border-border space-y-3 shrink-0">
 
         {encounter?.hasEnemy ? (
-          /* Monster combat controls */
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -448,9 +520,7 @@ export default function Game() {
             </Button>
           </div>
         ) : (
-          /* Movement controls */
           <div className="flex items-end gap-3">
-            {/* Left column: Potion */}
             <Button
               variant="outline"
               className="h-14 w-14 shrink-0 p-0 flex-col gap-0.5 text-[10px] relative"
@@ -463,9 +533,7 @@ export default function Game() {
               </span>
             </Button>
 
-            {/* Center: Dice + D-Pad */}
             <div className="flex-1 flex flex-col items-center gap-2">
-              {/* Dice row */}
               <div className="flex items-center gap-2 w-full justify-center">
                 <Button
                   variant={stepsLeft > 0 ? "outline" : "secondary"}
@@ -482,7 +550,6 @@ export default function Game() {
                 </Button>
               </div>
 
-              {/* D-Pad */}
               <div className="grid grid-cols-3 gap-1.5">
                 <div />
                 <Button
@@ -523,7 +590,6 @@ export default function Game() {
           </div>
         )}
 
-        {/* Respawn link */}
         <button
           className="text-xs text-muted-foreground/50 hover:text-muted-foreground underline-offset-2 hover:underline w-full text-center transition-colors"
           onClick={handleRespawn}

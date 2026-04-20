@@ -3,9 +3,10 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 
 export interface CreatePlayerBody {
   name: string;
+  adminCode?: string;
 }

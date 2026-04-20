@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
@@ -17,6 +17,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AdminCreateTileBody,
+  AdminGiveItemBody,
+  AdminSpawnEnemyBody,
   AttackPlayerBody,
   CombatResult,
   CreatePlayerBody,
@@ -27,6 +30,8 @@ import type {
   Player,
   PlayerSummary,
   PvpCombatResult,
+  SpawnedEnemy,
+  Tile,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -114,7 +119,7 @@ export function useHealthCheck<
 }
 
 /**
- * @summary Get all players (for map display)
+ * @summary Get all players
  */
 export const getGetPlayersUrl = () => {
   return `/api/players`;
@@ -165,7 +170,7 @@ export type GetPlayersQueryResult = NonNullable<
 export type GetPlayersQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get all players (for map display)
+ * @summary Get all players
  */
 
 export function useGetPlayers<
@@ -531,7 +536,7 @@ export const useUsePotion = <
 };
 
 /**
- * @summary Get current monster encounter for player
+ * @summary Get current encounter for player
  */
 export const getGetEncounterUrl = (id: number) => {
   return `/api/combat/${id}/encounter`;
@@ -591,7 +596,7 @@ export type GetEncounterQueryResult = NonNullable<
 export type GetEncounterQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get current monster encounter for player
+ * @summary Get current encounter for player
  */
 
 export function useGetEncounter<
@@ -785,4 +790,327 @@ export const useAttackPlayer = <
   TContext
 > => {
   return useMutation(getAttackPlayerMutationOptions(options));
+};
+
+/**
+ * @summary Get all custom world tiles
+ */
+export const getGetTilesUrl = () => {
+  return `/api/tiles`;
+};
+
+export const getTiles = async (options?: RequestInit): Promise<Tile[]> => {
+  return customFetch<Tile[]>(getGetTilesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTilesQueryKey = () => {
+  return [`/api/tiles`] as const;
+};
+
+export const getGetTilesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTiles>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getTiles>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetTilesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getTiles>>> = ({
+    signal,
+  }) => getTiles({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTiles>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTilesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTiles>>
+>;
+export type GetTilesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all custom world tiles
+ */
+
+export function useGetTiles<
+  TData = Awaited<ReturnType<typeof getTiles>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getTiles>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTilesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create or update a map tile
+ */
+export const getAdminCreateTileUrl = () => {
+  return `/api/admin/create-tile`;
+};
+
+export const adminCreateTile = async (
+  adminCreateTileBody: AdminCreateTileBody,
+  options?: RequestInit,
+): Promise<Tile> => {
+  return customFetch<Tile>(getAdminCreateTileUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminCreateTileBody),
+  });
+};
+
+export const getAdminCreateTileMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminCreateTile>>,
+    TError,
+    { data: BodyType<AdminCreateTileBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminCreateTile>>,
+  TError,
+  { data: BodyType<AdminCreateTileBody> },
+  TContext
+> => {
+  const mutationKey = ["adminCreateTile"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminCreateTile>>,
+    { data: BodyType<AdminCreateTileBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return adminCreateTile(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminCreateTileMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminCreateTile>>
+>;
+export type AdminCreateTileMutationBody = BodyType<AdminCreateTileBody>;
+export type AdminCreateTileMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Create or update a map tile
+ */
+export const useAdminCreateTile = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminCreateTile>>,
+    TError,
+    { data: BodyType<AdminCreateTileBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminCreateTile>>,
+  TError,
+  { data: BodyType<AdminCreateTileBody> },
+  TContext
+> => {
+  return useMutation(getAdminCreateTileMutationOptions(options));
+};
+
+/**
+ * @summary Spawn a permanent enemy on a tile
+ */
+export const getAdminSpawnEnemyUrl = () => {
+  return `/api/admin/spawn-enemy`;
+};
+
+export const adminSpawnEnemy = async (
+  adminSpawnEnemyBody: AdminSpawnEnemyBody,
+  options?: RequestInit,
+): Promise<SpawnedEnemy> => {
+  return customFetch<SpawnedEnemy>(getAdminSpawnEnemyUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminSpawnEnemyBody),
+  });
+};
+
+export const getAdminSpawnEnemyMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminSpawnEnemy>>,
+    TError,
+    { data: BodyType<AdminSpawnEnemyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminSpawnEnemy>>,
+  TError,
+  { data: BodyType<AdminSpawnEnemyBody> },
+  TContext
+> => {
+  const mutationKey = ["adminSpawnEnemy"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminSpawnEnemy>>,
+    { data: BodyType<AdminSpawnEnemyBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return adminSpawnEnemy(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminSpawnEnemyMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminSpawnEnemy>>
+>;
+export type AdminSpawnEnemyMutationBody = BodyType<AdminSpawnEnemyBody>;
+export type AdminSpawnEnemyMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Spawn a permanent enemy on a tile
+ */
+export const useAdminSpawnEnemy = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminSpawnEnemy>>,
+    TError,
+    { data: BodyType<AdminSpawnEnemyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminSpawnEnemy>>,
+  TError,
+  { data: BodyType<AdminSpawnEnemyBody> },
+  TContext
+> => {
+  return useMutation(getAdminSpawnEnemyMutationOptions(options));
+};
+
+/**
+ * @summary Give an item to a player
+ */
+export const getAdminGiveItemUrl = () => {
+  return `/api/admin/give-item`;
+};
+
+export const adminGiveItem = async (
+  adminGiveItemBody: AdminGiveItemBody,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getAdminGiveItemUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminGiveItemBody),
+  });
+};
+
+export const getAdminGiveItemMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminGiveItem>>,
+    TError,
+    { data: BodyType<AdminGiveItemBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminGiveItem>>,
+  TError,
+  { data: BodyType<AdminGiveItemBody> },
+  TContext
+> => {
+  const mutationKey = ["adminGiveItem"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminGiveItem>>,
+    { data: BodyType<AdminGiveItemBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return adminGiveItem(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminGiveItemMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminGiveItem>>
+>;
+export type AdminGiveItemMutationBody = BodyType<AdminGiveItemBody>;
+export type AdminGiveItemMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Give an item to a player
+ */
+export const useAdminGiveItem = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminGiveItem>>,
+    TError,
+    { data: BodyType<AdminGiveItemBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminGiveItem>>,
+  TError,
+  { data: BodyType<AdminGiveItemBody> },
+  TContext
+> => {
+  return useMutation(getAdminGiveItemMutationOptions(options));
 };

@@ -3,9 +3,14 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 
+export * from "./adminCreateTileBody";
+export * from "./adminCreateTileBodyTileType";
+export * from "./adminGiveItemBody";
+export * from "./adminGiveItemBodyItemType";
+export * from "./adminSpawnEnemyBody";
 export * from "./attackPlayerBody";
 export * from "./combatResult";
 export * from "./createPlayerBody";
@@ -18,3 +23,6 @@ export * from "./movePlayerBodyDirection";
 export * from "./player";
 export * from "./playerSummary";
 export * from "./pvpCombatResult";
+export * from "./spawnedEnemy";
+export * from "./tile";
+export * from "./tileTileType";

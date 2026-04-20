@@ -1,18 +1,17 @@
 openapi: 3.1.0
 info:
   title: Api
-  version: 0.2.0
+  version: 0.3.0
   description: Browser RPG API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
   - name: player
-    description: Player operations
   - name: combat
-    description: Combat operations
+  - name: world
+  - name: admin
 paths:
   /healthz:
     get:
@@ -31,7 +30,7 @@ paths:
     get:
       operationId: getPlayers
       tags: [player]
-      summary: Get all players (for map display)
+      summary: Get all players
       responses:
         "200":
           description: All players
@@ -61,7 +60,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Player"
         "404":
-          description: Player not found
+          description: Not found
           content:
             application/json:
               schema:
@@ -152,7 +151,7 @@ paths:
     get:
       operationId: getEncounter
       tags: [combat]
-      summary: Get current monster encounter for player
+      summary: Get current encounter for player
       parameters:
         - name: id
           in: path
@@ -186,7 +185,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CombatResult"
         "400":
-          description: No enemy to attack
+          description: No enemy
           content:
             application/json:
               schema:
@@ -205,13 +204,103 @@ paths:
               $ref: "#/components/schemas/AttackPlayerBody"
       responses:
         "200":
-          description: PvP combat result
+          description: PvP result
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/PvpCombatResult"
         "400":
-          description: Invalid attack
+          description: Invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tiles:
+    get:
+      operationId: getTiles
+      tags: [world]
+      summary: Get all custom world tiles
+      responses:
+        "200":
+          description: All tiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tile"
+
+  /admin/create-tile:
+    post:
+      operationId: adminCreateTile
+      tags: [admin]
+      summary: Create or update a map tile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateTileBody"
+      responses:
+        "200":
+          description: Created tile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tile"
+        "403":
+          description: Not authorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/spawn-enemy:
+    post:
+      operationId: adminSpawnEnemy
+      tags: [admin]
+      summary: Spawn a permanent enemy on a tile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSpawnEnemyBody"
+      responses:
+        "200":
+          description: Spawned enemy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpawnedEnemy"
+        "403":
+          description: Not authorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/give-item:
+    post:
+      operationId: adminGiveItem
+      tags: [admin]
+      summary: Give an item to a player
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminGiveItemBody"
+      responses:
+        "200":
+          description: Updated target player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+        "403":
+          description: Not authorized
           content:
             application/json:
               schema:
@@ -224,16 +313,14 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
     ErrorResponse:
       type: object
       properties:
         error:
           type: string
-      required:
-        - error
+      required: [error]
 
     Player:
       type: object
@@ -258,17 +345,9 @@ components:
           type: integer
         xp:
           type: integer
-      required:
-        - id
-        - name
-        - hp
-        - maxHp
-        - gold
-        - x
-        - y
-        - potions
-        - level
-        - xp
+        role:
+          type: string
+      required: [id, name, hp, maxHp, gold, x, y, potions, level, xp, role]
 
     PlayerSummary:
       type: object
@@ -287,22 +366,18 @@ components:
           type: integer
         y:
           type: integer
-      required:
-        - id
-        - name
-        - hp
-        - maxHp
-        - level
-        - x
-        - y
+        role:
+          type: string
+      required: [id, name, hp, maxHp, level, x, y, role]
 
     CreatePlayerBody:
       type: object
       properties:
         name:
           type: string
-      required:
-        - name
+        adminCode:
+          type: string
+      required: [name]
 
     MovePlayerBody:
       type: object
@@ -310,8 +385,7 @@ components:
         direction:
           type: string
           enum: [up, down, left, right]
-      required:
-        - direction
+      required: [direction]
 
     AttackPlayerBody:
       type: object
@@ -320,9 +394,7 @@ components:
           type: integer
         targetId:
           type: integer
-      required:
-        - attackerId
-        - targetId
+      required: [attackerId, targetId]
 
     Enemy:
       type: object
@@ -335,11 +407,7 @@ components:
           type: integer
         level:
           type: integer
-      required:
-        - name
-        - hp
-        - maxHp
-        - level
+      required: [name, hp, maxHp, level]
 
     CombatResult:
       type: object
@@ -364,17 +432,7 @@ components:
           type: boolean
         leveledUp:
           type: boolean
-      required:
-        - player
-        - enemy
-        - playerDamage
-        - enemyDamage
-        - message
-        - enemyDefeated
-        - xpGained
-        - goldGained
-        - playerDied
-        - leveledUp
+      required: [player, enemy, playerDamage, enemyDamage, message, enemyDefeated, xpGained, goldGained, playerDied, leveledUp]
 
     PvpCombatResult:
       type: object
@@ -395,15 +453,7 @@ components:
           type: integer
         attackerDied:
           type: boolean
-      required:
-        - attacker
-        - target
-        - attackerDamage
-        - targetDamage
-        - message
-        - targetDefeated
-        - goldStolen
-        - attackerDied
+      required: [attacker, target, attackerDamage, targetDamage, message, targetDefeated, goldStolen, attackerDied]
 
     EncounterResult:
       type: object
@@ -414,6 +464,76 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Enemy"
             - type: "null"
-      required:
-        - hasEnemy
-        - enemy
+      required: [hasEnemy, enemy]
+
+    Tile:
+      type: object
+      properties:
+        id:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        tileType:
+          type: string
+          enum: [city, wilderness, dungeon]
+      required: [id, x, y, tileType]
+
+    SpawnedEnemy:
+      type: object
+      properties:
+        id:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        name:
+          type: string
+        level:
+          type: integer
+      required: [id, x, y, name, level]
+
+    AdminCreateTileBody:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        tileType:
+          type: string
+          enum: [city, wilderness, dungeon]
+      required: [playerId, x, y, tileType]
+
+    AdminSpawnEnemyBody:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        enemyName:
+          type: string
+        level:
+          type: integer
+      required: [playerId, x, y, enemyName, level]
+
+    AdminGiveItemBody:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        targetName:
+          type: string
+        itemType:
+          type: string
+          enum: [potion]
+        amount:
+          type: integer
+      required: [playerId, targetName, itemType, amount]

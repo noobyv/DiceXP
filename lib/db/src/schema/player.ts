@@ -13,6 +13,7 @@ export const playersTable = pgTable("players", {
   potions: integer("potions").notNull().default(3),
   level: integer("level").notNull().default(1),
   xp: integer("xp").notNull().default(0),
+  role: text("role").notNull().default("player"),
   enemyName: text("enemy_name"),
   enemyHp: integer("enemy_hp"),
   enemyMaxHp: integer("enemy_max_hp"),

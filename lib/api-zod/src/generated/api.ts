@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 import * as zod from "zod";
 
@@ -15,7 +15,7 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * @summary Get all players (for map display)
+ * @summary Get all players
  */
 export const GetPlayersResponseItem = zod.object({
   id: zod.number(),
@@ -25,6 +25,7 @@ export const GetPlayersResponseItem = zod.object({
   level: zod.number(),
   x: zod.number(),
   y: zod.number(),
+  role: zod.string(),
 });
 export const GetPlayersResponse = zod.array(GetPlayersResponseItem);
 
@@ -46,6 +47,7 @@ export const GetPlayerResponse = zod.object({
   potions: zod.number(),
   level: zod.number(),
   xp: zod.number(),
+  role: zod.string(),
 });
 
 /**
@@ -53,6 +55,7 @@ export const GetPlayerResponse = zod.object({
  */
 export const CreatePlayerBody = zod.object({
   name: zod.string(),
+  adminCode: zod.string().optional(),
 });
 
 /**
@@ -77,6 +80,7 @@ export const MovePlayerResponse = zod.object({
   potions: zod.number(),
   level: zod.number(),
   xp: zod.number(),
+  role: zod.string(),
 });
 
 /**
@@ -97,10 +101,11 @@ export const UsePotionResponse = zod.object({
   potions: zod.number(),
   level: zod.number(),
   xp: zod.number(),
+  role: zod.string(),
 });
 
 /**
- * @summary Get current monster encounter for player
+ * @summary Get current encounter for player
  */
 export const GetEncounterParams = zod.object({
   id: zod.coerce.number(),
@@ -138,6 +143,7 @@ export const AttackEnemyResponse = zod.object({
     potions: zod.number(),
     level: zod.number(),
     xp: zod.number(),
+    role: zod.string(),
   }),
   enemy: zod.object({
     name: zod.string(),
@@ -175,6 +181,7 @@ export const AttackPlayerResponse = zod.object({
     potions: zod.number(),
     level: zod.number(),
     xp: zod.number(),
+    role: zod.string(),
   }),
   target: zod.object({
     id: zod.number(),
@@ -187,6 +194,7 @@ export const AttackPlayerResponse = zod.object({
     potions: zod.number(),
     level: zod.number(),
     xp: zod.number(),
+    role: zod.string(),
   }),
   attackerDamage: zod.number(),
   targetDamage: zod.number(),
@@ -194,4 +202,75 @@ export const AttackPlayerResponse = zod.object({
   targetDefeated: zod.boolean(),
   goldStolen: zod.number(),
   attackerDied: zod.boolean(),
+});
+
+/**
+ * @summary Get all custom world tiles
+ */
+export const GetTilesResponseItem = zod.object({
+  id: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  tileType: zod.enum(["city", "wilderness", "dungeon"]),
+});
+export const GetTilesResponse = zod.array(GetTilesResponseItem);
+
+/**
+ * @summary Create or update a map tile
+ */
+export const AdminCreateTileBody = zod.object({
+  playerId: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  tileType: zod.enum(["city", "wilderness", "dungeon"]),
+});
+
+export const AdminCreateTileResponse = zod.object({
+  id: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  tileType: zod.enum(["city", "wilderness", "dungeon"]),
+});
+
+/**
+ * @summary Spawn a permanent enemy on a tile
+ */
+export const AdminSpawnEnemyBody = zod.object({
+  playerId: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  enemyName: zod.string(),
+  level: zod.number(),
+});
+
+export const AdminSpawnEnemyResponse = zod.object({
+  id: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  name: zod.string(),
+  level: zod.number(),
+});
+
+/**
+ * @summary Give an item to a player
+ */
+export const AdminGiveItemBody = zod.object({
+  playerId: zod.number(),
+  targetName: zod.string(),
+  itemType: zod.enum(["potion"]),
+  amount: zod.number(),
+});
+
+export const AdminGiveItemResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  hp: zod.number(),
+  maxHp: zod.number(),
+  gold: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  potions: zod.number(),
+  level: zod.number(),
+  xp: zod.number(),
+  role: zod.string(),
 });

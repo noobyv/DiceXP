@@ -1,0 +1,148 @@
+import { Router, type IRouter } from "express";
+import { eq, and } from "drizzle-orm";
+import { db, playersTable, tilesTable, spawnedEnemiesTable } from "@workspace/db";
+import {
+  AdminCreateTileBody,
+  AdminSpawnEnemyBody,
+  AdminGiveItemBody,
+} from "@workspace/api-zod";
+
+const router: IRouter = Router();
+
+async function getModerator(playerId: number) {
+  const [player] = await db
+    .select()
+    .from(playersTable)
+    .where(eq(playersTable.id, playerId));
+  if (!player || player.role !== "moderator") return null;
+  return player;
+}
+
+router.post("/admin/create-tile", async (req, res): Promise<void> => {
+  const parsed = AdminCreateTileBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { playerId, x, y, tileType } = parsed.data;
+
+  const mod = await getModerator(playerId);
+  if (!mod) {
+    res.status(403).json({ error: "Not authorized. Moderator role required." });
+    return;
+  }
+
+  const [existing] = await db
+    .select()
+    .from(tilesTable)
+    .where(and(eq(tilesTable.x, x), eq(tilesTable.y, y)));
+
+  let tile;
+  if (existing) {
+    const [updated] = await db
+      .update(tilesTable)
+      .set({ tileType })
+      .where(eq(tilesTable.id, existing.id))
+      .returning();
+    tile = updated;
+  } else {
+    const [created] = await db
+      .insert(tilesTable)
+      .values({ x, y, tileType })
+      .returning();
+    tile = created;
+  }
+
+  res.json({ id: tile.id, x: tile.x, y: tile.y, tileType: tile.tileType });
+});
+
+router.post("/admin/spawn-enemy", async (req, res): Promise<void> => {
+  const parsed = AdminSpawnEnemyBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { playerId, x, y, enemyName, level } = parsed.data;
+
+  const mod = await getModerator(playerId);
+  if (!mod) {
+    res.status(403).json({ error: "Not authorized. Moderator role required." });
+    return;
+  }
+
+  const [existing] = await db
+    .select()
+    .from(spawnedEnemiesTable)
+    .where(and(eq(spawnedEnemiesTable.x, x), eq(spawnedEnemiesTable.y, y)));
+
+  let enemy;
+  if (existing) {
+    const [updated] = await db
+      .update(spawnedEnemiesTable)
+      .set({ name: enemyName, level })
+      .where(eq(spawnedEnemiesTable.id, existing.id))
+      .returning();
+    enemy = updated;
+  } else {
+    const [created] = await db
+      .insert(spawnedEnemiesTable)
+      .values({ x, y, name: enemyName, level })
+      .returning();
+    enemy = created;
+  }
+
+  res.json({ id: enemy.id, x: enemy.x, y: enemy.y, name: enemy.name, level: enemy.level });
+});
+
+router.post("/admin/give-item", async (req, res): Promise<void> => {
+  const parsed = AdminGiveItemBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { playerId, targetName, itemType, amount } = parsed.data;
+
+  const mod = await getModerator(playerId);
+  if (!mod) {
+    res.status(403).json({ error: "Not authorized. Moderator role required." });
+    return;
+  }
+
+  const allPlayers = await db.select().from(playersTable);
+  const target = allPlayers.find(
+    (p) => p.name.toLowerCase() === targetName.toLowerCase()
+  );
+  if (!target) {
+    res.status(404).json({ error: `Player "${targetName}" not found` });
+    return;
+  }
+
+  let updated;
+  if (itemType === "potion") {
+    const [row] = await db
+      .update(playersTable)
+      .set({ potions: target.potions + amount })
+      .where(eq(playersTable.id, target.id))
+      .returning();
+    updated = row;
+  } else {
+    res.status(400).json({ error: "Unknown item type" });
+    return;
+  }
+
+  res.json({
+    id: updated.id,
+    name: updated.name,
+    hp: updated.hp,
+    maxHp: updated.maxHp,
+    gold: updated.gold,
+    x: updated.x,
+    y: updated.y,
+    potions: updated.potions,
+    level: updated.level,
+    xp: updated.xp,
+    role: updated.role,
+  });
+});
+
+export default router;
