@@ -1,0 +1,26 @@
+import { pgTable, text, serial, integer } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+
+export const playersTable = pgTable("players", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  hp: integer("hp").notNull().default(100),
+  maxHp: integer("max_hp").notNull().default(100),
+  gold: integer("gold").notNull().default(0),
+  x: integer("x").notNull().default(5),
+  y: integer("y").notNull().default(5),
+  potions: integer("potions").notNull().default(3),
+  level: integer("level").notNull().default(1),
+  xp: integer("xp").notNull().default(0),
+  enemyName: text("enemy_name"),
+  enemyHp: integer("enemy_hp"),
+  enemyMaxHp: integer("enemy_max_hp"),
+  enemyLevel: integer("enemy_level"),
+});
+
+export const insertPlayerSchema = createInsertSchema(playersTable).omit({
+  id: true,
+});
+export type InsertPlayer = z.infer<typeof insertPlayerSchema>;
+export type Player = typeof playersTable.$inferSelect;

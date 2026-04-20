@@ -1,15 +1,18 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Browser RPG API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: player
+    description: Player operations
+  - name: combat
+    description: Combat operations
 paths:
   /healthz:
     get:
@@ -24,6 +27,127 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /player:
+    get:
+      operationId: getPlayer
+      tags: [player]
+      summary: Get player data
+      responses:
+        "200":
+          description: Player data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+        "404":
+          description: Player not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /player/create:
+    post:
+      operationId: createPlayer
+      tags: [player]
+      summary: Create a new player
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePlayerBody"
+      responses:
+        "201":
+          description: Player created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /player/move:
+    post:
+      operationId: movePlayer
+      tags: [player]
+      summary: Move player on the map
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovePlayerBody"
+      responses:
+        "200":
+          description: Updated player position
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+        "400":
+          description: Invalid direction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /player/use-potion:
+    post:
+      operationId: usePotion
+      tags: [player]
+      summary: Use a health potion from inventory
+      responses:
+        "200":
+          description: Player after using potion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+        "400":
+          description: No potions available or HP already full
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /combat/attack:
+    post:
+      operationId: attackEnemy
+      tags: [combat]
+      summary: Attack the current enemy
+      responses:
+        "200":
+          description: Combat result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CombatResult"
+        "400":
+          description: No enemy to attack
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /combat/encounter:
+    get:
+      operationId: getEncounter
+      tags: [combat]
+      summary: Get current enemy encounter (if any)
+      responses:
+        "200":
+          description: Current encounter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterResult"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +158,127 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    Player:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        hp:
+          type: integer
+        maxHp:
+          type: integer
+        gold:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        potions:
+          type: integer
+        level:
+          type: integer
+        xp:
+          type: integer
+      required:
+        - id
+        - name
+        - hp
+        - maxHp
+        - gold
+        - x
+        - y
+        - potions
+        - level
+        - xp
+
+    CreatePlayerBody:
+      type: object
+      properties:
+        name:
+          type: string
+      required:
+        - name
+
+    MovePlayerBody:
+      type: object
+      properties:
+        direction:
+          type: string
+          enum: [up, down, left, right]
+      required:
+        - direction
+
+    Enemy:
+      type: object
+      properties:
+        name:
+          type: string
+        hp:
+          type: integer
+        maxHp:
+          type: integer
+        level:
+          type: integer
+      required:
+        - name
+        - hp
+        - maxHp
+        - level
+
+    CombatResult:
+      type: object
+      properties:
+        player:
+          $ref: "#/components/schemas/Player"
+        enemy:
+          $ref: "#/components/schemas/Enemy"
+        playerDamage:
+          type: integer
+        enemyDamage:
+          type: integer
+        message:
+          type: string
+        enemyDefeated:
+          type: boolean
+        xpGained:
+          type: integer
+        goldGained:
+          type: integer
+        playerDied:
+          type: boolean
+        leveledUp:
+          type: boolean
+      required:
+        - player
+        - enemy
+        - playerDamage
+        - enemyDamage
+        - message
+        - enemyDefeated
+        - xpGained
+        - goldGained
+        - playerDied
+        - leveledUp
+
+    EncounterResult:
+      type: object
+      properties:
+        hasEnemy:
+          type: boolean
+        enemy:
+          oneOf:
+            - $ref: "#/components/schemas/Enemy"
+            - type: "null"
+      required:
+        - hasEnemy
+        - enemy
