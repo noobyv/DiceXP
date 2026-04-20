@@ -13,6 +13,7 @@ const router: IRouter = Router();
 
 const MAP_MIN = 0;
 const MAP_MAX = 20;
+const DUNGEON_OFFSET = 500;
 
 const ADMIN_CODE = process.env.ADMIN_CODE ?? "SHADOW_MOD";
 
@@ -26,7 +27,16 @@ const ENEMY_POOL = [
   { name: "Bandit", baseHp: 30 },
 ];
 
-function getPlayerFromRow(row: typeof playersTable.$inferSelect) {
+const DUNGEON_ENEMY_POOL = [
+  { name: "Cave Bat", baseHp: 30 },
+  { name: "Stone Golem", baseHp: 90 },
+  { name: "Dungeon Wraith", baseHp: 60 },
+  { name: "Lich", baseHp: 120 },
+  { name: "Bone Dragon", baseHp: 150 },
+  { name: "Cursed Knight", baseHp: 85 },
+];
+
+export function getPlayerFromRow(row: typeof playersTable.$inferSelect) {
   return {
     id: row.id,
     name: row.name,
@@ -39,18 +49,23 @@ function getPlayerFromRow(row: typeof playersTable.$inferSelect) {
     level: row.level,
     xp: row.xp,
     role: row.role,
+    dungeonReturnX: row.dungeonReturnX ?? null,
+    dungeonReturnY: row.dungeonReturnY ?? null,
   };
 }
 
-function rollEncounter(playerLevel: number): {
+function rollEncounter(playerLevel: number, inDungeon: boolean): {
   name: string;
   hp: number;
   maxHp: number;
   level: number;
 } | null {
-  if (Math.random() > 0.4) return null;
-  const template = ENEMY_POOL[Math.floor(Math.random() * ENEMY_POOL.length)];
-  const enemyLevel = Math.max(1, playerLevel + Math.floor(Math.random() * 3) - 1);
+  const chance = inDungeon ? 0.6 : 0.4;
+  if (Math.random() > chance) return null;
+  const pool = inDungeon ? DUNGEON_ENEMY_POOL : ENEMY_POOL;
+  const template = pool[Math.floor(Math.random() * pool.length)];
+  const levelBonus = inDungeon ? 2 : 0;
+  const enemyLevel = Math.max(1, playerLevel + Math.floor(Math.random() * 3) - 1 + levelBonus);
   const maxHp = Math.floor(template.baseHp * (1 + (enemyLevel - 1) * 0.2));
   return { name: template.name, hp: maxHp, maxHp, level: enemyLevel };
 }
@@ -73,6 +88,11 @@ router.get("/players", async (_req, res): Promise<void> => {
 router.get("/tiles", async (_req, res): Promise<void> => {
   const tiles = await db.select().from(tilesTable);
   res.json(tiles.map((t) => ({ id: t.id, x: t.x, y: t.y, tileType: t.tileType })));
+});
+
+router.get("/spawned-enemies", async (_req, res): Promise<void> => {
+  const enemies = await db.select().from(spawnedEnemiesTable);
+  res.json(enemies.map((e) => ({ id: e.id, x: e.x, y: e.y, name: e.name, level: e.level })));
 });
 
 router.get("/player/:id", async (req, res): Promise<void> => {
@@ -137,10 +157,11 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
     return;
   }
 
+  const inDungeon = player.dungeonReturnX !== null;
   let { x, y } = player;
   const dir = body.data.direction;
   if (dir === "up") y = Math.max(MAP_MIN, y - 1);
-  else if (dir === "down") y = Math.min(MAP_MAX, y + 1);
+  else if (dir === "down") y = Math.min(inDungeon ? DUNGEON_OFFSET + MAP_MAX : MAP_MAX, y + 1);
   else if (dir === "left") x = Math.max(MAP_MIN, x - 1);
   else if (dir === "right") x = Math.min(MAP_MAX, x + 1);
 
@@ -159,7 +180,7 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
       updates.enemyMaxHp = maxHp;
       updates.enemyLevel = spawned.level;
     } else {
-      const encounter = rollEncounter(player.level);
+      const encounter = rollEncounter(player.level, inDungeon);
       if (encounter) {
         updates.enemyName = encounter.name;
         updates.enemyHp = encounter.hp;
@@ -209,6 +230,84 @@ router.post("/player/:id/use-potion", async (req, res): Promise<void> => {
   const [updated] = await db
     .update(playersTable)
     .set({ hp: newHp, potions: player.potions - 1 })
+    .where(eq(playersTable.id, params.data.id))
+    .returning();
+  res.json(getPlayerFromRow(updated));
+});
+
+router.post("/player/:id/enter-dungeon", async (req, res): Promise<void> => {
+  const params = GetPlayerParams.safeParse({ id: req.params.id });
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid player ID" });
+    return;
+  }
+  const [player] = await db
+    .select()
+    .from(playersTable)
+    .where(eq(playersTable.id, params.data.id));
+  if (!player) {
+    res.status(404).json({ error: "Player not found" });
+    return;
+  }
+  if (player.dungeonReturnX !== null) {
+    res.status(400).json({ error: "Already in a dungeon" });
+    return;
+  }
+  const [tile] = await db
+    .select()
+    .from(tilesTable)
+    .where(and(eq(tilesTable.x, player.x), eq(tilesTable.y, player.y)));
+  if (!tile || tile.tileType !== "dungeon") {
+    res.status(400).json({ error: "No dungeon entrance at this location" });
+    return;
+  }
+  const dungeonY = DUNGEON_OFFSET + player.y;
+  const [updated] = await db
+    .update(playersTable)
+    .set({
+      dungeonReturnX: player.x,
+      dungeonReturnY: player.y,
+      y: dungeonY,
+      enemyName: null,
+      enemyHp: null,
+      enemyMaxHp: null,
+      enemyLevel: null,
+    })
+    .where(eq(playersTable.id, params.data.id))
+    .returning();
+  res.json(getPlayerFromRow(updated));
+});
+
+router.post("/player/:id/exit-dungeon", async (req, res): Promise<void> => {
+  const params = GetPlayerParams.safeParse({ id: req.params.id });
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid player ID" });
+    return;
+  }
+  const [player] = await db
+    .select()
+    .from(playersTable)
+    .where(eq(playersTable.id, params.data.id));
+  if (!player) {
+    res.status(404).json({ error: "Player not found" });
+    return;
+  }
+  if (player.dungeonReturnX === null || player.dungeonReturnY === null) {
+    res.status(400).json({ error: "Not in a dungeon" });
+    return;
+  }
+  const [updated] = await db
+    .update(playersTable)
+    .set({
+      x: player.dungeonReturnX,
+      y: player.dungeonReturnY,
+      dungeonReturnX: null,
+      dungeonReturnY: null,
+      enemyName: null,
+      enemyHp: null,
+      enemyMaxHp: null,
+      enemyLevel: null,
+    })
     .where(eq(playersTable.id, params.data.id))
     .returning();
   res.json(getPlayerFromRow(updated));

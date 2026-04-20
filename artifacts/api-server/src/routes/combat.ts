@@ -6,25 +6,11 @@ import {
   GetEncounterParams,
   AttackPlayerBody,
 } from "@workspace/api-zod";
+import { getPlayerFromRow } from "./player";
 
 const router: IRouter = Router();
 
 const XP_PER_LEVEL = 100;
-
-function getPlayerFromRow(row: typeof playersTable.$inferSelect) {
-  return {
-    id: row.id,
-    name: row.name,
-    hp: row.hp,
-    maxHp: row.maxHp,
-    gold: row.gold,
-    x: row.x,
-    y: row.y,
-    potions: row.potions,
-    level: row.level,
-    xp: row.xp,
-  };
-}
 
 function getEnemyFromRow(row: typeof playersTable.$inferSelect) {
   if (!row.enemyName || !row.enemyHp || !row.enemyMaxHp || !row.enemyLevel) return null;

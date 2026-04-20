@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
@@ -536,6 +536,174 @@ export const useUsePotion = <
 };
 
 /**
+ * @summary Enter the dungeon at current tile
+ */
+export const getEnterDungeonUrl = (id: number) => {
+  return `/api/player/${id}/enter-dungeon`;
+};
+
+export const enterDungeon = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getEnterDungeonUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getEnterDungeonMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof enterDungeon>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof enterDungeon>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["enterDungeon"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof enterDungeon>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return enterDungeon(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EnterDungeonMutationResult = NonNullable<
+  Awaited<ReturnType<typeof enterDungeon>>
+>;
+
+export type EnterDungeonMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Enter the dungeon at current tile
+ */
+export const useEnterDungeon = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof enterDungeon>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof enterDungeon>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getEnterDungeonMutationOptions(options));
+};
+
+/**
+ * @summary Exit the current dungeon
+ */
+export const getExitDungeonUrl = (id: number) => {
+  return `/api/player/${id}/exit-dungeon`;
+};
+
+export const exitDungeon = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getExitDungeonUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getExitDungeonMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof exitDungeon>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof exitDungeon>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["exitDungeon"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof exitDungeon>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return exitDungeon(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ExitDungeonMutationResult = NonNullable<
+  Awaited<ReturnType<typeof exitDungeon>>
+>;
+
+export type ExitDungeonMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Exit the current dungeon
+ */
+export const useExitDungeon = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof exitDungeon>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof exitDungeon>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getExitDungeonMutationOptions(options));
+};
+
+/**
  * @summary Get current encounter for player
  */
 export const getGetEncounterUrl = (id: number) => {
@@ -849,6 +1017,81 @@ export function useGetTiles<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetTilesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get all spawned enemies
+ */
+export const getGetSpawnedEnemiesUrl = () => {
+  return `/api/spawned-enemies`;
+};
+
+export const getSpawnedEnemies = async (
+  options?: RequestInit,
+): Promise<SpawnedEnemy[]> => {
+  return customFetch<SpawnedEnemy[]>(getGetSpawnedEnemiesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSpawnedEnemiesQueryKey = () => {
+  return [`/api/spawned-enemies`] as const;
+};
+
+export const getGetSpawnedEnemiesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSpawnedEnemies>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSpawnedEnemies>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSpawnedEnemiesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSpawnedEnemies>>
+  > = ({ signal }) => getSpawnedEnemies({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSpawnedEnemies>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSpawnedEnemiesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSpawnedEnemies>>
+>;
+export type GetSpawnedEnemiesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all spawned enemies
+ */
+
+export function useGetSpawnedEnemies<
+  TData = Awaited<ReturnType<typeof getSpawnedEnemies>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSpawnedEnemies>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSpawnedEnemiesQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

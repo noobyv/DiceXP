@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 import * as zod from "zod";
 
@@ -48,6 +48,8 @@ export const GetPlayerResponse = zod.object({
   level: zod.number(),
   xp: zod.number(),
   role: zod.string(),
+  dungeonReturnX: zod.number().nullish(),
+  dungeonReturnY: zod.number().nullish(),
 });
 
 /**
@@ -81,6 +83,8 @@ export const MovePlayerResponse = zod.object({
   level: zod.number(),
   xp: zod.number(),
   role: zod.string(),
+  dungeonReturnX: zod.number().nullish(),
+  dungeonReturnY: zod.number().nullish(),
 });
 
 /**
@@ -102,6 +106,54 @@ export const UsePotionResponse = zod.object({
   level: zod.number(),
   xp: zod.number(),
   role: zod.string(),
+  dungeonReturnX: zod.number().nullish(),
+  dungeonReturnY: zod.number().nullish(),
+});
+
+/**
+ * @summary Enter the dungeon at current tile
+ */
+export const EnterDungeonParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const EnterDungeonResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  hp: zod.number(),
+  maxHp: zod.number(),
+  gold: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  potions: zod.number(),
+  level: zod.number(),
+  xp: zod.number(),
+  role: zod.string(),
+  dungeonReturnX: zod.number().nullish(),
+  dungeonReturnY: zod.number().nullish(),
+});
+
+/**
+ * @summary Exit the current dungeon
+ */
+export const ExitDungeonParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ExitDungeonResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  hp: zod.number(),
+  maxHp: zod.number(),
+  gold: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  potions: zod.number(),
+  level: zod.number(),
+  xp: zod.number(),
+  role: zod.string(),
+  dungeonReturnX: zod.number().nullish(),
+  dungeonReturnY: zod.number().nullish(),
 });
 
 /**
@@ -144,6 +196,8 @@ export const AttackEnemyResponse = zod.object({
     level: zod.number(),
     xp: zod.number(),
     role: zod.string(),
+    dungeonReturnX: zod.number().nullish(),
+    dungeonReturnY: zod.number().nullish(),
   }),
   enemy: zod.object({
     name: zod.string(),
@@ -182,6 +236,8 @@ export const AttackPlayerResponse = zod.object({
     level: zod.number(),
     xp: zod.number(),
     role: zod.string(),
+    dungeonReturnX: zod.number().nullish(),
+    dungeonReturnY: zod.number().nullish(),
   }),
   target: zod.object({
     id: zod.number(),
@@ -195,6 +251,8 @@ export const AttackPlayerResponse = zod.object({
     level: zod.number(),
     xp: zod.number(),
     role: zod.string(),
+    dungeonReturnX: zod.number().nullish(),
+    dungeonReturnY: zod.number().nullish(),
   }),
   attackerDamage: zod.number(),
   targetDamage: zod.number(),
@@ -214,6 +272,20 @@ export const GetTilesResponseItem = zod.object({
   tileType: zod.enum(["city", "wilderness", "dungeon"]),
 });
 export const GetTilesResponse = zod.array(GetTilesResponseItem);
+
+/**
+ * @summary Get all spawned enemies
+ */
+export const GetSpawnedEnemiesResponseItem = zod.object({
+  id: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+  name: zod.string(),
+  level: zod.number(),
+});
+export const GetSpawnedEnemiesResponse = zod.array(
+  GetSpawnedEnemiesResponseItem,
+);
 
 /**
  * @summary Create or update a map tile
@@ -273,4 +345,6 @@ export const AdminGiveItemResponse = zod.object({
   level: zod.number(),
   xp: zod.number(),
   role: zod.string(),
+  dungeonReturnX: zod.number().nullish(),
+  dungeonReturnY: zod.number().nullish(),
 });

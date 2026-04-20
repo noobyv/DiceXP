@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 
 export type TileTileType = (typeof TileTileType)[keyof typeof TileTileType];

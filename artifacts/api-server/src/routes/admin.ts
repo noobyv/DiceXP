@@ -6,6 +6,7 @@ import {
   AdminSpawnEnemyBody,
   AdminGiveItemBody,
 } from "@workspace/api-zod";
+import { getPlayerFromRow } from "./player";
 
 const router: IRouter = Router();
 
@@ -91,6 +92,14 @@ router.post("/admin/spawn-enemy", async (req, res): Promise<void> => {
     enemy = created;
   }
 
+  if (mod.x === x && mod.y === y && !mod.enemyHp) {
+    const maxHp = level * 30;
+    await db
+      .update(playersTable)
+      .set({ enemyName, enemyHp: maxHp, enemyMaxHp: maxHp, enemyLevel: level })
+      .where(eq(playersTable.id, playerId));
+  }
+
   res.json({ id: enemy.id, x: enemy.x, y: enemy.y, name: enemy.name, level: enemy.level });
 });
 
@@ -130,19 +139,7 @@ router.post("/admin/give-item", async (req, res): Promise<void> => {
     return;
   }
 
-  res.json({
-    id: updated.id,
-    name: updated.name,
-    hp: updated.hp,
-    maxHp: updated.maxHp,
-    gold: updated.gold,
-    x: updated.x,
-    y: updated.y,
-    potions: updated.potions,
-    level: updated.level,
-    xp: updated.xp,
-    role: updated.role,
-  });
+  res.json(getPlayerFromRow(updated));
 });
 
 export default router;

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 export interface HealthStatus {
   status: string;
@@ -25,6 +25,8 @@ export interface Player {
   level: number;
   xp: number;
   role: string;
+  dungeonReturnX?: number | null;
+  dungeonReturnY?: number | null;
 }
 
 export interface PlayerSummary {
