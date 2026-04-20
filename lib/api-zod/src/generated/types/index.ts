@@ -3,9 +3,10 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 
+export * from "./attackPlayerBody";
 export * from "./combatResult";
 export * from "./createPlayerBody";
 export * from "./encounterResult";
@@ -15,3 +16,5 @@ export * from "./healthStatus";
 export * from "./movePlayerBody";
 export * from "./movePlayerBodyDirection";
 export * from "./player";
+export * from "./playerSummary";
+export * from "./pvpCombatResult";

@@ -1,153 +1,242 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { 
-  useGetPlayer, 
-  useGetEncounter, 
-  useCreatePlayer, 
-  useMovePlayer, 
-  useUsePotion, 
+import {
+  useGetPlayer,
+  useGetPlayers,
+  useGetEncounter,
+  useCreatePlayer,
+  useMovePlayer,
+  useUsePotion,
   useAttackEnemy,
+  useAttackPlayer,
   getGetPlayerQueryKey,
-  getGetEncounterQueryKey
+  getGetEncounterQueryKey,
+  getGetPlayersQueryKey,
 } from "@workspace/api-client-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Coins, Heart, Sword, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Skull, Crosshair, Sparkles } from "lucide-react";
+import {
+  Shield,
+  Coins,
+  Heart,
+  Sword,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Skull,
+  Crosshair,
+  Sparkles,
+  Dices,
+  User,
+  Users,
+  Swords,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+
+const PLAYER_ID_KEY = "freewar_player_id";
+
+function rollDice(): number {
+  return Math.floor(Math.random() * 6) + 1;
+}
+
+const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
 export default function Game() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  
-  // Queries
-  const { data: player, isLoading: isPlayerLoading, error: playerError } = useGetPlayer();
-  const { data: encounter, isLoading: isEncounterLoading } = useGetEncounter();
-  
-  // Mutations
+
+  const [myPlayerId, setMyPlayerId] = useState<number | null>(() => {
+    const stored = localStorage.getItem(PLAYER_ID_KEY);
+    return stored ? parseInt(stored, 10) : null;
+  });
+  const [playerName, setPlayerName] = useState("");
+  const [combatLog, setCombatLog] = useState<string[]>([]);
+  const [diceValue, setDiceValue] = useState<number | null>(null);
+  const [stepsLeft, setStepsLeft] = useState(0);
+  const [isRolling, setIsRolling] = useState(false);
+
+  const playerId = myPlayerId ?? 0;
+  const enabled = myPlayerId !== null;
+
+  const { data: player, isLoading: isPlayerLoading, error: playerError } = useGetPlayer(playerId, {
+    query: { enabled, queryKey: getGetPlayerQueryKey(playerId), refetchInterval: 5000 },
+  });
+  const { data: encounter } = useGetEncounter(playerId, {
+    query: { enabled, queryKey: getGetEncounterQueryKey(playerId), refetchInterval: 3000 },
+  });
+  const { data: allPlayers } = useGetPlayers({
+    query: { enabled, queryKey: getGetPlayersQueryKey(), refetchInterval: 4000 },
+  });
+
   const createPlayerMutation = useCreatePlayer();
   const moveMutation = useMovePlayer();
   const attackMutation = useAttackEnemy();
   const potionMutation = useUsePotion();
+  const attackPlayerMutation = useAttackPlayer();
 
-  const [playerName, setPlayerName] = useState("");
-  const [combatLog, setCombatLog] = useState<string[]>([]);
-
-  // Invalidate queries helper
-  const refreshGameState = () => {
-    queryClient.invalidateQueries({ queryKey: getGetPlayerQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getGetEncounterQueryKey() });
-  };
+  const refreshGameState = useCallback(() => {
+    if (!myPlayerId) return;
+    queryClient.invalidateQueries({ queryKey: getGetPlayerQueryKey(myPlayerId) });
+    queryClient.invalidateQueries({ queryKey: getGetEncounterQueryKey(myPlayerId) });
+    queryClient.invalidateQueries({ queryKey: getGetPlayersQueryKey() });
+  }, [myPlayerId, queryClient]);
 
   const handleCreatePlayer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!playerName.trim()) return;
-    
     createPlayerMutation.mutate(
       { data: { name: playerName } },
       {
-        onSuccess: () => {
-          refreshGameState();
+        onSuccess: (newPlayer) => {
+          localStorage.setItem(PLAYER_ID_KEY, String(newPlayer.id));
+          setMyPlayerId(newPlayer.id);
           toast({ title: "Character Created", description: "Your journey begins." });
-        }
+        },
+        onError: () => {
+          toast({ title: "Failed to create character", variant: "destructive" });
+        },
       }
     );
+  };
+
+  const handleRollDice = () => {
+    if (isRolling || stepsLeft > 0) return;
+    setIsRolling(true);
+    let ticks = 0;
+    const interval = setInterval(() => {
+      setDiceValue(rollDice());
+      ticks++;
+      if (ticks >= 8) {
+        clearInterval(interval);
+        const finalValue = rollDice();
+        setDiceValue(finalValue);
+        setStepsLeft(finalValue);
+        setIsRolling(false);
+      }
+    }, 80);
   };
 
   const handleMove = (direction: "up" | "down" | "left" | "right") => {
-    if (encounter?.hasEnemy) return; // Can't move if enemy present
-    
+    if (!myPlayerId || encounter?.hasEnemy || stepsLeft <= 0) return;
     moveMutation.mutate(
-      { data: { direction } },
+      { id: myPlayerId, data: { direction } },
       {
         onSuccess: () => {
           refreshGameState();
-        }
+          setStepsLeft((prev) => {
+            const next = prev - 1;
+            if (next === 0) setDiceValue(null);
+            return next;
+          });
+        },
       }
     );
   };
 
-  const handleAttack = () => {
+  const handleAttackMonster = () => {
+    if (!myPlayerId) return;
     attackMutation.mutate(
-      undefined,
+      { id: myPlayerId },
       {
         onSuccess: (result) => {
           refreshGameState();
-          setCombatLog(prev => [result.message, ...prev].slice(0, 5));
-          
+          setCombatLog((prev) => [result.message, ...prev].slice(0, 5));
           if (result.enemyDefeated) {
-            toast({ 
-              title: "Victory!", 
-              description: `Gained ${result.xpGained} XP and ${result.goldGained} Gold.`,
-              variant: "default" 
-            });
+            toast({ title: "Victory!", description: `+${result.xpGained} XP, +${result.goldGained} Gold` });
           }
           if (result.leveledUp) {
-            toast({ 
-              title: "Level Up!", 
-              description: "Your stats have increased.",
-              variant: "default" 
-            });
+            toast({ title: "Level Up!", description: "You grow stronger." });
           }
           if (result.playerDied) {
-            toast({ 
-              title: "You Died", 
-              description: "Your journey has come to an end.",
-              variant: "destructive" 
-            });
+            toast({ title: "You Died", description: "Lost half your gold.", variant: "destructive" });
           }
         },
         onError: () => {
           toast({ title: "Attack failed", variant: "destructive" });
-        }
+        },
+      }
+    );
+  };
+
+  const handleAttackPlayer = (targetId: number, targetName: string) => {
+    if (!myPlayerId) return;
+    attackPlayerMutation.mutate(
+      { data: { attackerId: myPlayerId, targetId } },
+      {
+        onSuccess: (result) => {
+          refreshGameState();
+          setCombatLog((prev) => [result.message, ...prev].slice(0, 5));
+          if (result.targetDefeated) {
+            toast({ title: `Defeated ${targetName}!`, description: `Stole ${result.goldStolen} gold!` });
+          } else {
+            toast({ title: "PvP Strike!", description: result.message });
+          }
+        },
+        onError: () => {
+          toast({ title: "Attack failed", variant: "destructive" });
+        },
       }
     );
   };
 
   const handleUsePotion = () => {
-    if (!player || player.potions <= 0 || player.hp >= player.maxHp) return;
-    
+    if (!myPlayerId || !player || player.potions <= 0 || player.hp >= player.maxHp) return;
     potionMutation.mutate(
-      undefined,
+      { id: myPlayerId },
       {
         onSuccess: () => {
           refreshGameState();
-          toast({ title: "Healed", description: "You feel your wounds close." });
-        }
+          toast({ title: "Healed", description: "Your wounds close." });
+        },
       }
     );
   };
 
-  // State: Loading
-  if (isPlayerLoading) {
-    return <div className="min-h-[100dvh] flex items-center justify-center"><div className="animate-pulse font-serif text-xl">Unfurling map...</div></div>;
+  const handleRespawn = () => {
+    localStorage.removeItem(PLAYER_ID_KEY);
+    setMyPlayerId(null);
+    setDiceValue(null);
+    setStepsLeft(0);
+    setCombatLog([]);
+  };
+
+  // --- Loading state ---
+  if (myPlayerId !== null && isPlayerLoading) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-background">
+        <p className="animate-pulse font-serif text-xl text-muted-foreground">Unfurling map...</p>
+      </div>
+    );
   }
 
-  // State: No Player (404 or missing)
-  // Assuming playerError is truthy or player is null if not found
-  if (playerError || !player) {
+  // --- No player / creation screen ---
+  if (myPlayerId === null || playerError || !player) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center p-4 bg-background">
         <Card className="w-full max-w-sm border-border bg-card">
           <CardHeader>
             <CardTitle className="text-3xl text-center text-primary font-serif">Freewar Lite</CardTitle>
+            <p className="text-center text-muted-foreground text-sm mt-1">A world of many adventurers</p>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreatePlayer} className="space-y-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-foreground">Adventurer Name</label>
-                <Input 
-                  value={playerName} 
-                  onChange={(e) => setPlayerName(e.target.value)} 
-                  placeholder="Enter name..."
-                  className="bg-background border-border text-foreground"
+                <Input
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  placeholder="Enter your name..."
+                  className="bg-background border-border text-foreground h-12 text-base"
                   disabled={createPlayerMutation.isPending}
+                  autoFocus
                 />
               </div>
-              <Button 
-                type="submit" 
-                className="w-full" 
+              <Button
+                type="submit"
+                className="w-full h-14 text-base"
                 disabled={createPlayerMutation.isPending || !playerName.trim()}
               >
                 {createPlayerMutation.isPending ? "Creating..." : "Begin Journey"}
@@ -159,199 +248,289 @@ export default function Game() {
     );
   }
 
-  // State: Player Died
-  if (player.hp <= 0) {
-    return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center p-4 bg-background space-y-6">
-        <Skull className="w-24 h-24 text-destructive animate-bounce" />
-        <h1 className="text-4xl font-serif text-destructive">You Died</h1>
-        <p className="text-muted-foreground text-center max-w-md">
-          Your bones join the countless others scattered across these accursed lands.
-        </p>
-        <Button onClick={() => window.location.reload()} size="lg" className="mt-8">
-          Respawn
-        </Button>
-      </div>
-    );
-  }
-
-  // Calculate Map Grid (7x7)
+  // --- Map grid ---
   const MAP_SIZE = 7;
   const HALF_MAP = Math.floor(MAP_SIZE / 2);
+
+  const otherPlayers = (allPlayers ?? []).filter((p) => p.id !== myPlayerId);
+  const playersAtMyPosition = otherPlayers.filter((p) => p.x === player.x && p.y === player.y);
+  const canMoveNow = !encounter?.hasEnemy && stepsLeft > 0 && !moveMutation.isPending;
+
   const grid = [];
-  for (let y = 0; y < MAP_SIZE; y++) {
-    for (let x = 0; x < MAP_SIZE; x++) {
-      const worldX = player.x - HALF_MAP + x;
-      const worldY = player.y - HALF_MAP + y;
-      const isPlayer = worldX === player.x && worldY === player.y;
-      
-      // Pseudo-random terrain based on coordinates
+  for (let row = 0; row < MAP_SIZE; row++) {
+    for (let col = 0; col < MAP_SIZE; col++) {
+      const worldX = player.x - HALF_MAP + col;
+      const worldY = player.y - HALF_MAP + row;
+      const isMe = worldX === player.x && worldY === player.y;
+      const playersHere = otherPlayers.filter((p) => p.x === worldX && p.y === worldY);
+
       const noise = Math.abs((worldX * 13 + worldY * 27) % 3);
-      let bgColor = "bg-zinc-800"; // dungeon
-      if (noise === 0) bgColor = "bg-[#1f291e]"; // dark green forest
-      else if (noise === 1) bgColor = "bg-[#2d241c]"; // dark tan plains
+      let bgColor = "bg-zinc-800";
+      if (noise === 0) bgColor = "bg-[#1f291e]";
+      else if (noise === 1) bgColor = "bg-[#2d241c]";
 
       grid.push(
-        <div 
-          key={`${worldX},${worldY}`} 
-          className={`aspect-square flex items-center justify-center border border-border/30 ${bgColor} ${isPlayer ? 'ring-2 ring-primary relative z-10' : ''}`}
+        <div
+          key={`${worldX},${worldY}`}
+          className={`aspect-square flex items-center justify-center border border-border/30 relative ${bgColor} ${isMe ? "ring-2 ring-primary z-10" : ""}`}
         >
-          {isPlayer && <Shield className="w-4 h-4 text-primary fill-primary" />}
+          {isMe && (
+            <Shield className="w-4 h-4 text-primary fill-primary" />
+          )}
+          {!isMe && playersHere.length > 0 && (
+            <div className="flex items-center justify-center">
+              <User className="w-3 h-3 text-amber-400" />
+              {playersHere.length > 1 && (
+                <span className="text-[9px] text-amber-400 font-bold">{playersHere.length}</span>
+              )}
+            </div>
+          )}
         </div>
       );
     }
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col max-w-md mx-auto bg-background text-foreground border-x border-border shadow-2xl">
-      
-      {/* Player Stats Bar */}
-      <div className="p-4 bg-card border-b border-border sticky top-0 z-20">
-        <div className="flex justify-between items-center mb-2">
-          <h2 className="font-serif text-lg text-primary">{player.name}</h2>
-          <div className="flex items-center gap-3 text-sm">
-            <span className="flex items-center gap-1"><Sparkles className="w-4 h-4 text-emerald-500" /> Lvl {player.level}</span>
-            <span className="flex items-center gap-1 text-primary"><Coins className="w-4 h-4" /> {player.gold}</span>
+    <div className="min-h-[100dvh] flex flex-col max-w-md mx-auto bg-background text-foreground border-x border-border">
+
+      {/* Stats Bar */}
+      <div className="p-3 bg-card border-b border-border sticky top-0 z-20">
+        <div className="flex justify-between items-center mb-1">
+          <h2 className="font-serif text-base text-primary truncate">{player.name}</h2>
+          <div className="flex items-center gap-3 text-xs shrink-0">
+            <span className="flex items-center gap-1 text-emerald-400">
+              <Sparkles className="w-3 h-3" /> Lvl {player.level}
+            </span>
+            <span className="flex items-center gap-1 text-primary">
+              <Coins className="w-3 h-3" /> {player.gold}
+            </span>
+            <span className="flex items-center gap-1 text-muted-foreground">
+              <Users className="w-3 h-3" /> {(allPlayers?.length ?? 1)}
+            </span>
           </div>
         </div>
-        
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1 text-destructive"><Heart className="w-3 h-3 fill-current" /> {player.hp} / {player.maxHp}</span>
-            <span className="text-emerald-500">XP {player.xp}</span>
-          </div>
-          <Progress value={(player.hp / player.maxHp) * 100} className="h-2 [&>div]:bg-destructive" />
+        <div className="flex items-center gap-2">
+          <Heart className="w-3 h-3 text-red-500 fill-red-500 shrink-0" />
+          <Progress value={(player.hp / player.maxHp) * 100} className="h-2 flex-1 [&>div]:bg-red-500" />
+          <span className="text-xs text-red-400 shrink-0">{player.hp}/{player.maxHp}</span>
+        </div>
+        <div className="flex items-center gap-2 mt-1">
+          <Sparkles className="w-3 h-3 text-emerald-500 shrink-0" />
+          <Progress value={(player.xp % 100)} className="h-1.5 flex-1 [&>div]:bg-emerald-500" />
+          <span className="text-xs text-emerald-500 shrink-0">{player.xp} XP</span>
         </div>
       </div>
 
-      {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        
-        {/* Map View */}
+      {/* Scrollable Content */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+
+        {/* Map */}
         <Card className="bg-card border-border overflow-hidden">
-          <CardHeader className="py-3 px-4 bg-muted/30 border-b border-border">
-            <CardTitle className="text-sm font-medium flex justify-between">
+          <CardHeader className="py-2 px-3 bg-muted/30 border-b border-border">
+            <CardTitle className="text-xs font-medium flex justify-between items-center">
               <span>World Map</span>
-              <span className="text-muted-foreground font-mono">[{player.x}, {player.y}]</span>
+              <span className="font-mono text-muted-foreground">[{player.x}, {player.y}]</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 flex justify-center">
-            <div className="grid grid-cols-7 gap-1 w-full max-w-[280px]">
+          <CardContent className="p-3 flex justify-center">
+            <div className="grid grid-cols-7 gap-0.5 w-full">
               {grid}
             </div>
           </CardContent>
         </Card>
 
-        {/* Combat Panel */}
-        {encounter?.hasEnemy && encounter.enemy && (
-          <Card className="border-destructive/50 bg-destructive/10 relative overflow-hidden">
-            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/black-scales.png')] opacity-10 mix-blend-overlay"></div>
-            <CardHeader className="py-3 px-4 border-b border-destructive/20 relative z-10">
-              <CardTitle className="text-lg font-serif text-destructive flex items-center gap-2">
-                <Sword className="w-5 h-5" /> 
-                {encounter.enemy.name}
-                <span className="text-xs ml-auto text-muted-foreground">Lvl {encounter.enemy.level}</span>
+        {/* Other players at same position */}
+        {playersAtMyPosition.length > 0 && !encounter?.hasEnemy && (
+          <Card className="border-amber-700/40 bg-amber-950/20">
+            <CardHeader className="py-2 px-3 border-b border-amber-700/30">
+              <CardTitle className="text-xs font-serif text-amber-400 flex items-center gap-2">
+                <Swords className="w-4 h-4" /> Adventurers here
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-4 space-y-4 relative z-10">
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs text-destructive">
-                  <span>HP</span>
-                  <span>{encounter.enemy.hp} / {encounter.enemy.maxHp}</span>
-                </div>
-                <Progress value={(encounter.enemy.hp / encounter.enemy.maxHp) * 100} className="h-2 bg-destructive/20 [&>div]:bg-destructive" />
-              </div>
-              
-              {combatLog.length > 0 && (
-                <div className="bg-background/80 rounded border border-border p-2 text-xs font-mono space-y-1 max-h-24 overflow-y-auto">
-                  {combatLog.map((log, i) => (
-                    <div key={i} className={i === 0 ? "text-foreground" : "text-muted-foreground opacity-70"}>
-                      {log}
+            <CardContent className="p-3 space-y-2">
+              {playersAtMyPosition.map((p) => (
+                <div key={p.id} className="flex items-center gap-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex justify-between text-xs mb-0.5">
+                      <span className="text-amber-300 font-medium truncate">{p.name}</span>
+                      <span className="text-muted-foreground shrink-0">Lvl {p.level}</span>
                     </div>
+                    <Progress value={(p.hp / p.maxHp) * 100} className="h-1.5 [&>div]:bg-red-500" />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="h-9 px-3 shrink-0 text-xs"
+                    onClick={() => handleAttackPlayer(p.id, p.name)}
+                    disabled={attackPlayerMutation.isPending}
+                  >
+                    <Swords className="w-3 h-3 mr-1" />
+                    Attack
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Monster Combat Panel */}
+        {encounter?.hasEnemy && encounter.enemy && (
+          <Card className="border-red-800/50 bg-red-950/20">
+            <CardHeader className="py-2 px-3 border-b border-red-800/30">
+              <CardTitle className="text-sm font-serif text-red-400 flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <Sword className="w-4 h-4" />
+                  {encounter.enemy.name}
+                </span>
+                <span className="text-xs text-muted-foreground">Lvl {encounter.enemy.level}</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-red-400 shrink-0">HP</span>
+                <Progress
+                  value={(encounter.enemy.hp / encounter.enemy.maxHp) * 100}
+                  className="h-2 flex-1 [&>div]:bg-red-500"
+                />
+                <span className="text-xs text-red-400 shrink-0">{encounter.enemy.hp}/{encounter.enemy.maxHp}</span>
+              </div>
+              {combatLog.length > 0 && (
+                <div className="bg-background/60 rounded border border-border p-2 space-y-1 max-h-20 overflow-y-auto">
+                  {combatLog.map((log, i) => (
+                    <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>
+                      {log}
+                    </p>
                   ))}
                 </div>
               )}
             </CardContent>
           </Card>
         )}
+
+        {/* Combat log for PvP when no monster */}
+        {!encounter?.hasEnemy && combatLog.length > 0 && (
+          <div className="bg-card rounded border border-border p-2 space-y-1 max-h-20 overflow-y-auto">
+            {combatLog.map((log, i) => (
+              <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>
+                {log}
+              </p>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Action Controls */}
-      <div className="p-4 bg-card border-t border-border mt-auto">
-        <div className="flex items-end justify-between gap-4">
-          
-          {/* Inventory/Potions */}
-          <div className="flex-1">
-            <Button 
-              variant="outline" 
-              className="w-full h-14 relative"
+      {/* Controls */}
+      <div className="p-3 bg-card border-t border-border space-y-3 shrink-0">
+
+        {encounter?.hasEnemy ? (
+          /* Monster combat controls */
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="flex-1 h-14 text-sm"
               disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
               onClick={handleUsePotion}
             >
-              <Heart className="w-6 h-6 mr-2 text-destructive" />
+              <Heart className="w-5 h-5 mr-2 text-red-500" />
               Potion
-              <span className="absolute -top-2 -right-2 bg-primary text-primary-foreground text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center border-2 border-background">
+              <span className="ml-1 bg-primary text-primary-foreground text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
                 {player.potions}
               </span>
             </Button>
+            <Button
+              variant="destructive"
+              className="flex-[2] h-14 text-base font-serif"
+              onClick={handleAttackMonster}
+              disabled={attackMutation.isPending}
+            >
+              <Crosshair className="w-6 h-6 mr-2" />
+              ATTACK
+            </Button>
           </div>
+        ) : (
+          /* Movement controls */
+          <div className="flex items-end gap-3">
+            {/* Left column: Potion */}
+            <Button
+              variant="outline"
+              className="h-14 w-14 shrink-0 p-0 flex-col gap-0.5 text-[10px] relative"
+              disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
+              onClick={handleUsePotion}
+            >
+              <Heart className="w-5 h-5 text-red-500" />
+              <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
+                {player.potions}
+              </span>
+            </Button>
 
-          {/* D-Pad or Attack Button */}
-          <div className="flex-[2] flex justify-end">
-            {encounter?.hasEnemy ? (
-              <Button 
-                variant="destructive" 
-                size="lg" 
-                className="w-full h-24 text-xl font-serif"
-                onClick={handleAttack}
-                disabled={attackMutation.isPending}
-              >
-                <Crosshair className="w-8 h-8 mr-2" />
-                ATTACK
-              </Button>
-            ) : (
-              <div className="grid grid-cols-3 gap-2 w-[160px]">
+            {/* Center: Dice + D-Pad */}
+            <div className="flex-1 flex flex-col items-center gap-2">
+              {/* Dice row */}
+              <div className="flex items-center gap-2 w-full justify-center">
+                <Button
+                  variant={stepsLeft > 0 ? "outline" : "secondary"}
+                  className="h-12 flex-1 text-sm gap-2"
+                  onClick={handleRollDice}
+                  disabled={isRolling || stepsLeft > 0}
+                >
+                  <Dices className="w-5 h-5" />
+                  {isRolling
+                    ? diceValue ? DICE_FACES[diceValue] : "..."
+                    : diceValue
+                    ? `${DICE_FACES[diceValue]} ${stepsLeft} left`
+                    : "Roll Dice"}
+                </Button>
+              </div>
+
+              {/* D-Pad */}
+              <div className="grid grid-cols-3 gap-1.5">
                 <div />
-                <Button 
-                  variant="secondary" 
-                  className="h-14" 
+                <Button
+                  variant="secondary"
+                  className="h-14 w-full p-0"
                   onClick={() => handleMove("up")}
-                  disabled={moveMutation.isPending}
+                  disabled={!canMoveNow}
                 >
                   <ArrowUp className="w-6 h-6" />
                 </Button>
                 <div />
-                <Button 
-                  variant="secondary" 
-                  className="h-14" 
+                <Button
+                  variant="secondary"
+                  className="h-14 w-full p-0"
                   onClick={() => handleMove("left")}
-                  disabled={moveMutation.isPending}
+                  disabled={!canMoveNow}
                 >
                   <ArrowLeft className="w-6 h-6" />
                 </Button>
-                <Button 
-                  variant="secondary" 
-                  className="h-14" 
+                <Button
+                  variant="secondary"
+                  className="h-14 w-full p-0"
                   onClick={() => handleMove("down")}
-                  disabled={moveMutation.isPending}
+                  disabled={!canMoveNow}
                 >
                   <ArrowDown className="w-6 h-6" />
                 </Button>
-                <Button 
-                  variant="secondary" 
-                  className="h-14" 
+                <Button
+                  variant="secondary"
+                  className="h-14 w-full p-0"
                   onClick={() => handleMove("right")}
-                  disabled={moveMutation.isPending}
+                  disabled={!canMoveNow}
                 >
                   <ArrowRight className="w-6 h-6" />
                 </Button>
               </div>
-            )}
+            </div>
           </div>
-          
-        </div>
+        )}
+
+        {/* Respawn link */}
+        <button
+          className="text-xs text-muted-foreground/50 hover:text-muted-foreground underline-offset-2 hover:underline w-full text-center transition-colors"
+          onClick={handleRespawn}
+        >
+          Switch character
+        </button>
       </div>
-      
     </div>
   );
 }

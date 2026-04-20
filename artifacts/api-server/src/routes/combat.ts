@@ -1,6 +1,11 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { db, playersTable } from "@workspace/db";
+import {
+  AttackEnemyParams,
+  GetEncounterParams,
+  AttackPlayerBody,
+} from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
@@ -31,24 +36,38 @@ function getEnemyFromRow(row: typeof playersTable.$inferSelect) {
   };
 }
 
-router.get("/combat/encounter", async (req, res): Promise<void> => {
-  const [player] = await db.select().from(playersTable).limit(1);
+router.get("/combat/:id/encounter", async (req, res): Promise<void> => {
+  const params = GetEncounterParams.safeParse({ id: req.params.id });
+  if (!params.success) {
+    res.json({ hasEnemy: false, enemy: null });
+    return;
+  }
+  const [player] = await db
+    .select()
+    .from(playersTable)
+    .where(eq(playersTable.id, params.data.id));
   if (!player) {
     res.json({ hasEnemy: false, enemy: null });
     return;
   }
-
   const enemy = getEnemyFromRow(player);
   res.json({ hasEnemy: !!enemy, enemy });
 });
 
-router.post("/combat/attack", async (req, res): Promise<void> => {
-  const [player] = await db.select().from(playersTable).limit(1);
-  if (!player) {
-    res.status(400).json({ error: "No player found" });
+router.post("/combat/:id/attack", async (req, res): Promise<void> => {
+  const params = AttackEnemyParams.safeParse({ id: req.params.id });
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid player ID" });
     return;
   }
-
+  const [player] = await db
+    .select()
+    .from(playersTable)
+    .where(eq(playersTable.id, params.data.id));
+  if (!player) {
+    res.status(400).json({ error: "Player not found" });
+    return;
+  }
   if (!player.enemyHp || !player.enemyName || !player.enemyMaxHp || !player.enemyLevel) {
     res.status(400).json({ error: "No enemy to attack" });
     return;
@@ -56,7 +75,6 @@ router.post("/combat/attack", async (req, res): Promise<void> => {
 
   const playerAtk = Math.floor(10 + player.level * 5 + Math.random() * 10);
   const enemyAtk = Math.floor(5 + player.enemyLevel * 3 + Math.random() * 8);
-
   const newEnemyHp = player.enemyHp - playerAtk;
   const newPlayerHp = player.hp - enemyAtk;
 
@@ -66,24 +84,18 @@ router.post("/combat/attack", async (req, res): Promise<void> => {
   let goldGained = 0;
   let leveledUp = false;
   let playerDied = false;
-
   const updates: Partial<typeof playersTable.$inferInsert> = {};
 
   if (newEnemyHp <= 0) {
     enemyDefeated = true;
     xpGained = player.enemyLevel * 30;
     goldGained = player.enemyLevel * 10 + Math.floor(Math.random() * 20);
-
     const newXp = player.xp + xpGained;
     const newLevel = Math.floor(newXp / XP_PER_LEVEL) + 1;
     leveledUp = newLevel > player.level;
-
     const newMaxHp = leveledUp ? player.maxHp + 10 : player.maxHp;
-    const potionReward = leveledUp ? 1 : 0;
-
     message = `You defeated the ${player.enemyName}! Gained ${xpGained} XP and ${goldGained} gold.`;
     if (leveledUp) message += ` Level up! You are now level ${newLevel}!`;
-
     updates.enemyName = null;
     updates.enemyHp = null;
     updates.enemyMaxHp = null;
@@ -92,17 +104,11 @@ router.post("/combat/attack", async (req, res): Promise<void> => {
     updates.gold = player.gold + goldGained;
     updates.level = newLevel;
     updates.maxHp = newMaxHp;
-    updates.potions = player.potions + potionReward;
-
-    if (newPlayerHp <= 0) {
-      updates.hp = player.hp;
-    } else {
-      updates.hp = Math.max(1, newPlayerHp);
-    }
+    updates.potions = player.potions + (leveledUp ? 1 : 0);
+    updates.hp = Math.max(1, newPlayerHp);
   } else if (newPlayerHp <= 0) {
     playerDied = true;
-    message = `The ${player.enemyName} has slain you! Your journey ends here.`;
-
+    message = `The ${player.enemyName} has slain you!`;
     updates.hp = 1;
     updates.enemyName = null;
     updates.enemyHp = null;
@@ -110,7 +116,7 @@ router.post("/combat/attack", async (req, res): Promise<void> => {
     updates.enemyLevel = null;
     updates.gold = Math.floor(player.gold / 2);
   } else {
-    message = `You hit the ${player.enemyName} for ${playerAtk} damage. The ${player.enemyName} hits you for ${enemyAtk} damage.`;
+    message = `You hit the ${player.enemyName} for ${playerAtk}. The ${player.enemyName} hits you for ${enemyAtk}.`;
     updates.hp = newPlayerHp;
     updates.enemyHp = newEnemyHp;
   }
@@ -118,29 +124,16 @@ router.post("/combat/attack", async (req, res): Promise<void> => {
   const [updated] = await db
     .update(playersTable)
     .set(updates)
-    .where(eq(playersTable.id, player.id))
+    .where(eq(playersTable.id, params.data.id))
     .returning();
 
-  const enemy = getEnemyFromRow(
-    enemyDefeated || playerDied
-      ? updated
-      : {
-          ...updated,
-          enemyHp: newEnemyHp,
-          enemyMaxHp: player.enemyMaxHp,
-          enemyName: player.enemyName,
-          enemyLevel: player.enemyLevel,
-        }
-  );
+  const enemyForResponse = enemyDefeated || playerDied
+    ? { name: player.enemyName, hp: 0, maxHp: player.enemyMaxHp, level: player.enemyLevel }
+    : { name: player.enemyName, hp: Math.max(0, newEnemyHp), maxHp: player.enemyMaxHp, level: player.enemyLevel };
 
   res.json({
     player: getPlayerFromRow(updated),
-    enemy: enemy ?? {
-      name: player.enemyName,
-      hp: Math.max(0, newEnemyHp),
-      maxHp: player.enemyMaxHp,
-      level: player.enemyLevel,
-    },
+    enemy: enemyForResponse,
     playerDamage: playerAtk,
     enemyDamage: enemyAtk,
     message,
@@ -149,6 +142,83 @@ router.post("/combat/attack", async (req, res): Promise<void> => {
     goldGained,
     playerDied,
     leveledUp,
+  });
+});
+
+router.post("/combat/attack-player", async (req, res): Promise<void> => {
+  const parsed = AttackPlayerBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid attack data" });
+    return;
+  }
+
+  const { attackerId, targetId } = parsed.data;
+
+  if (attackerId === targetId) {
+    res.status(400).json({ error: "Cannot attack yourself" });
+    return;
+  }
+
+  const [attacker] = await db.select().from(playersTable).where(eq(playersTable.id, attackerId));
+  const [target] = await db.select().from(playersTable).where(eq(playersTable.id, targetId));
+
+  if (!attacker || !target) {
+    res.status(400).json({ error: "Player not found" });
+    return;
+  }
+
+  if (attacker.x !== target.x || attacker.y !== target.y) {
+    res.status(400).json({ error: "Target is not at your position" });
+    return;
+  }
+
+  const attackerDmg = Math.floor(8 + attacker.level * 4 + Math.random() * 12);
+  const targetDmg = Math.floor(4 + target.level * 2 + Math.random() * 8);
+
+  const newTargetHp = Math.max(0, target.hp - attackerDmg);
+  const newAttackerHp = Math.max(0, attacker.hp - targetDmg);
+
+  const targetDefeated = newTargetHp <= 0;
+  const attackerDied = newAttackerHp <= 0;
+
+  const goldStolen = targetDefeated ? Math.floor(target.gold * 0.3) : 0;
+
+  let message = "";
+  if (targetDefeated) {
+    message = `${attacker.name} defeated ${target.name} and stole ${goldStolen} gold!`;
+  } else if (attackerDied) {
+    message = `${target.name} fought back and defeated ${attacker.name}!`;
+  } else {
+    message = `${attacker.name} hit ${target.name} for ${attackerDmg}. ${target.name} struck back for ${targetDmg}.`;
+  }
+
+  const [updatedAttacker] = await db
+    .update(playersTable)
+    .set({
+      hp: targetDefeated ? newAttackerHp : Math.max(1, newAttackerHp),
+      gold: attacker.gold + goldStolen,
+    })
+    .where(eq(playersTable.id, attackerId))
+    .returning();
+
+  const [updatedTarget] = await db
+    .update(playersTable)
+    .set({
+      hp: Math.max(1, newTargetHp),
+      gold: targetDefeated ? Math.max(0, target.gold - goldStolen) : target.gold,
+    })
+    .where(eq(playersTable.id, targetId))
+    .returning();
+
+  res.json({
+    attacker: getPlayerFromRow(updatedAttacker),
+    target: getPlayerFromRow(updatedTarget),
+    attackerDamage: attackerDmg,
+    targetDamage: targetDmg,
+    message,
+    targetDefeated,
+    goldStolen,
+    attackerDied,
   });
 });
 

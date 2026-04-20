@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Api
-  version: 0.1.0
+  version: 0.2.0
   description: Browser RPG API
 servers:
   - url: /api
@@ -19,7 +19,6 @@ paths:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -28,11 +27,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
 
-  /player:
+  /players:
+    get:
+      operationId: getPlayers
+      tags: [player]
+      summary: Get all players (for map display)
+      responses:
+        "200":
+          description: All players
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerSummary"
+
+  /player/{id}:
     get:
       operationId: getPlayer
       tags: [player]
-      summary: Get player data
+      summary: Get a player by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
       responses:
         "200":
           description: Player data
@@ -72,11 +92,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /player/move:
+  /player/{id}/move:
     post:
       operationId: movePlayer
       tags: [player]
       summary: Move player on the map
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
       requestBody:
         required: true
         content:
@@ -85,23 +111,29 @@ paths:
               $ref: "#/components/schemas/MovePlayerBody"
       responses:
         "200":
-          description: Updated player position
+          description: Updated player
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Player"
         "400":
-          description: Invalid direction
+          description: Invalid move
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /player/use-potion:
+  /player/{id}/use-potion:
     post:
       operationId: usePotion
       tags: [player]
-      summary: Use a health potion from inventory
+      summary: Use a health potion
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
       responses:
         "200":
           description: Player after using potion
@@ -110,17 +142,42 @@ paths:
               schema:
                 $ref: "#/components/schemas/Player"
         "400":
-          description: No potions available or HP already full
+          description: No potions or HP full
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /combat/attack:
+  /combat/{id}/encounter:
+    get:
+      operationId: getEncounter
+      tags: [combat]
+      summary: Get current monster encounter for player
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Current encounter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterResult"
+
+  /combat/{id}/attack:
     post:
       operationId: attackEnemy
       tags: [combat]
-      summary: Attack the current enemy
+      summary: Attack the current monster
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
       responses:
         "200":
           description: Combat result
@@ -135,18 +192,30 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /combat/encounter:
-    get:
-      operationId: getEncounter
+  /combat/attack-player:
+    post:
+      operationId: attackPlayer
       tags: [combat]
-      summary: Get current enemy encounter (if any)
+      summary: Attack another player at same position
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttackPlayerBody"
       responses:
         "200":
-          description: Current encounter
+          description: PvP combat result
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/EncounterResult"
+                $ref: "#/components/schemas/PvpCombatResult"
+        "400":
+          description: Invalid attack
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
 components:
   schemas:
@@ -201,6 +270,32 @@ components:
         - level
         - xp
 
+    PlayerSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        hp:
+          type: integer
+        maxHp:
+          type: integer
+        level:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+      required:
+        - id
+        - name
+        - hp
+        - maxHp
+        - level
+        - x
+        - y
+
     CreatePlayerBody:
       type: object
       properties:
@@ -217,6 +312,17 @@ components:
           enum: [up, down, left, right]
       required:
         - direction
+
+    AttackPlayerBody:
+      type: object
+      properties:
+        attackerId:
+          type: integer
+        targetId:
+          type: integer
+      required:
+        - attackerId
+        - targetId
 
     Enemy:
       type: object
@@ -269,6 +375,35 @@ components:
         - goldGained
         - playerDied
         - leveledUp
+
+    PvpCombatResult:
+      type: object
+      properties:
+        attacker:
+          $ref: "#/components/schemas/Player"
+        target:
+          $ref: "#/components/schemas/Player"
+        attackerDamage:
+          type: integer
+        targetDamage:
+          type: integer
+        message:
+          type: string
+        targetDefeated:
+          type: boolean
+        goldStolen:
+          type: integer
+        attackerDied:
+          type: boolean
+      required:
+        - attacker
+        - target
+        - attackerDamage
+        - targetDamage
+        - message
+        - targetDefeated
+        - goldStolen
+        - attackerDied
 
     EncounterResult:
       type: object

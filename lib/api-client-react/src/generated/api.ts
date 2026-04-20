@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
@@ -17,6 +17,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AttackPlayerBody,
   CombatResult,
   CreatePlayerBody,
   EncounterResult,
@@ -24,6 +25,8 @@ import type {
   HealthStatus,
   MovePlayerBody,
   Player,
+  PlayerSummary,
+  PvpCombatResult,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -36,7 +39,6 @@ type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const getHealthCheckUrl = () => {
@@ -112,43 +114,131 @@ export function useHealthCheck<
 }
 
 /**
- * @summary Get player data
+ * @summary Get all players (for map display)
  */
-export const getGetPlayerUrl = () => {
-  return `/api/player`;
+export const getGetPlayersUrl = () => {
+  return `/api/players`;
 };
 
-export const getPlayer = async (options?: RequestInit): Promise<Player> => {
-  return customFetch<Player>(getGetPlayerUrl(), {
+export const getPlayers = async (
+  options?: RequestInit,
+): Promise<PlayerSummary[]> => {
+  return customFetch<PlayerSummary[]>(getGetPlayersUrl(), {
     ...options,
     method: "GET",
   });
 };
 
-export const getGetPlayerQueryKey = () => {
-  return [`/api/player`] as const;
+export const getGetPlayersQueryKey = () => {
+  return [`/api/players`] as const;
+};
+
+export const getGetPlayersQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPlayers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPlayers>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPlayersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlayers>>> = ({
+    signal,
+  }) => getPlayers({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPlayers>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPlayersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPlayers>>
+>;
+export type GetPlayersQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all players (for map display)
+ */
+
+export function useGetPlayers<
+  TData = Awaited<ReturnType<typeof getPlayers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPlayers>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPlayersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get a player by ID
+ */
+export const getGetPlayerUrl = (id: number) => {
+  return `/api/player/${id}`;
+};
+
+export const getPlayer = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getGetPlayerUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPlayerQueryKey = (id: number) => {
+  return [`/api/player/${id}`] as const;
 };
 
 export const getGetPlayerQueryOptions = <
   TData = Awaited<ReturnType<typeof getPlayer>>,
   TError = ErrorType<ErrorResponse>,
->(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getPlayer>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPlayer>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetPlayerQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getGetPlayerQueryKey(id);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlayer>>> = ({
     signal,
-  }) => getPlayer({ signal, ...requestOptions });
+  }) => getPlayer(id, { signal, ...requestOptions });
 
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof getPlayer>>,
-    TError,
-    TData
-  > & { queryKey: QueryKey };
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getPlayer>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
 };
 
 export type GetPlayerQueryResult = NonNullable<
@@ -157,17 +247,24 @@ export type GetPlayerQueryResult = NonNullable<
 export type GetPlayerQueryError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Get player data
+ * @summary Get a player by ID
  */
 
 export function useGetPlayer<
   TData = Awaited<ReturnType<typeof getPlayer>>,
   TError = ErrorType<ErrorResponse>,
->(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getPlayer>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetPlayerQueryOptions(options);
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPlayer>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPlayerQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;
@@ -265,15 +362,16 @@ export const useCreatePlayer = <
 /**
  * @summary Move player on the map
  */
-export const getMovePlayerUrl = () => {
-  return `/api/player/move`;
+export const getMovePlayerUrl = (id: number) => {
+  return `/api/player/${id}/move`;
 };
 
 export const movePlayer = async (
+  id: number,
   movePlayerBody: MovePlayerBody,
   options?: RequestInit,
 ): Promise<Player> => {
-  return customFetch<Player>(getMovePlayerUrl(), {
+  return customFetch<Player>(getMovePlayerUrl(id), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -288,14 +386,14 @@ export const getMovePlayerMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof movePlayer>>,
     TError,
-    { data: BodyType<MovePlayerBody> },
+    { id: number; data: BodyType<MovePlayerBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof movePlayer>>,
   TError,
-  { data: BodyType<MovePlayerBody> },
+  { id: number; data: BodyType<MovePlayerBody> },
   TContext
 > => {
   const mutationKey = ["movePlayer"];
@@ -309,11 +407,11 @@ export const getMovePlayerMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof movePlayer>>,
-    { data: BodyType<MovePlayerBody> }
+    { id: number; data: BodyType<MovePlayerBody> }
   > = (props) => {
-    const { data } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return movePlayer(data, requestOptions);
+    return movePlayer(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -335,28 +433,31 @@ export const useMovePlayer = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof movePlayer>>,
     TError,
-    { data: BodyType<MovePlayerBody> },
+    { id: number; data: BodyType<MovePlayerBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof movePlayer>>,
   TError,
-  { data: BodyType<MovePlayerBody> },
+  { id: number; data: BodyType<MovePlayerBody> },
   TContext
 > => {
   return useMutation(getMovePlayerMutationOptions(options));
 };
 
 /**
- * @summary Use a health potion from inventory
+ * @summary Use a health potion
  */
-export const getUsePotionUrl = () => {
-  return `/api/player/use-potion`;
+export const getUsePotionUrl = (id: number) => {
+  return `/api/player/${id}/use-potion`;
 };
 
-export const usePotion = async (options?: RequestInit): Promise<Player> => {
-  return customFetch<Player>(getUsePotionUrl(), {
+export const usePotion = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getUsePotionUrl(id), {
     ...options,
     method: "POST",
   });
@@ -369,14 +470,14 @@ export const getUsePotionMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof usePotion>>,
     TError,
-    void,
+    { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof usePotion>>,
   TError,
-  void,
+  { id: number },
   TContext
 > => {
   const mutationKey = ["usePotion"];
@@ -390,9 +491,11 @@ export const getUsePotionMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof usePotion>>,
-    void
-  > = () => {
-    return usePotion(requestOptions);
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return usePotion(id, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -405,7 +508,7 @@ export type UsePotionMutationResult = NonNullable<
 export type UsePotionMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Use a health potion from inventory
+ * @summary Use a health potion
  */
 export const useUsePotion = <
   TError = ErrorType<ErrorResponse>,
@@ -414,30 +517,118 @@ export const useUsePotion = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof usePotion>>,
     TError,
-    void,
+    { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof usePotion>>,
   TError,
-  void,
+  { id: number },
   TContext
 > => {
   return useMutation(getUsePotionMutationOptions(options));
 };
 
 /**
- * @summary Attack the current enemy
+ * @summary Get current monster encounter for player
  */
-export const getAttackEnemyUrl = () => {
-  return `/api/combat/attack`;
+export const getGetEncounterUrl = (id: number) => {
+  return `/api/combat/${id}/encounter`;
+};
+
+export const getEncounter = async (
+  id: number,
+  options?: RequestInit,
+): Promise<EncounterResult> => {
+  return customFetch<EncounterResult>(getGetEncounterUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetEncounterQueryKey = (id: number) => {
+  return [`/api/combat/${id}/encounter`] as const;
+};
+
+export const getGetEncounterQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEncounter>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getEncounter>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetEncounterQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEncounter>>> = ({
+    signal,
+  }) => getEncounter(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEncounter>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetEncounterQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getEncounter>>
+>;
+export type GetEncounterQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get current monster encounter for player
+ */
+
+export function useGetEncounter<
+  TData = Awaited<ReturnType<typeof getEncounter>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getEncounter>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetEncounterQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Attack the current monster
+ */
+export const getAttackEnemyUrl = (id: number) => {
+  return `/api/combat/${id}/attack`;
 };
 
 export const attackEnemy = async (
+  id: number,
   options?: RequestInit,
 ): Promise<CombatResult> => {
-  return customFetch<CombatResult>(getAttackEnemyUrl(), {
+  return customFetch<CombatResult>(getAttackEnemyUrl(id), {
     ...options,
     method: "POST",
   });
@@ -450,14 +641,14 @@ export const getAttackEnemyMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof attackEnemy>>,
     TError,
-    void,
+    { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof attackEnemy>>,
   TError,
-  void,
+  { id: number },
   TContext
 > => {
   const mutationKey = ["attackEnemy"];
@@ -471,9 +662,11 @@ export const getAttackEnemyMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof attackEnemy>>,
-    void
-  > = () => {
-    return attackEnemy(requestOptions);
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return attackEnemy(id, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -486,7 +679,7 @@ export type AttackEnemyMutationResult = NonNullable<
 export type AttackEnemyMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Attack the current enemy
+ * @summary Attack the current monster
  */
 export const useAttackEnemy = <
   TError = ErrorType<ErrorResponse>,
@@ -495,90 +688,101 @@ export const useAttackEnemy = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof attackEnemy>>,
     TError,
-    void,
+    { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof attackEnemy>>,
   TError,
-  void,
+  { id: number },
   TContext
 > => {
   return useMutation(getAttackEnemyMutationOptions(options));
 };
 
 /**
- * @summary Get current enemy encounter (if any)
+ * @summary Attack another player at same position
  */
-export const getGetEncounterUrl = () => {
-  return `/api/combat/encounter`;
+export const getAttackPlayerUrl = () => {
+  return `/api/combat/attack-player`;
 };
 
-export const getEncounter = async (
+export const attackPlayer = async (
+  attackPlayerBody: AttackPlayerBody,
   options?: RequestInit,
-): Promise<EncounterResult> => {
-  return customFetch<EncounterResult>(getGetEncounterUrl(), {
+): Promise<PvpCombatResult> => {
+  return customFetch<PvpCombatResult>(getAttackPlayerUrl(), {
     ...options,
-    method: "GET",
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(attackPlayerBody),
   });
 };
 
-export const getGetEncounterQueryKey = () => {
-  return [`/api/combat/encounter`] as const;
-};
-
-export const getGetEncounterQueryOptions = <
-  TData = Awaited<ReturnType<typeof getEncounter>>,
-  TError = ErrorType<unknown>,
+export const getAttackPlayerMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
 >(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getEncounter>>,
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof attackPlayer>>,
     TError,
-    TData
+    { data: BodyType<AttackPlayerBody> },
+    TContext
   >;
   request?: SecondParameter<typeof customFetch>;
-}) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof attackPlayer>>,
+  TError,
+  { data: BodyType<AttackPlayerBody> },
+  TContext
+> => {
+  const mutationKey = ["attackPlayer"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-  const queryKey = queryOptions?.queryKey ?? getGetEncounterQueryKey();
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof attackPlayer>>,
+    { data: BodyType<AttackPlayerBody> }
+  > = (props) => {
+    const { data } = props ?? {};
 
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEncounter>>> = ({
-    signal,
-  }) => getEncounter({ signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof getEncounter>>,
-    TError,
-    TData
-  > & { queryKey: QueryKey };
-};
-
-export type GetEncounterQueryResult = NonNullable<
-  Awaited<ReturnType<typeof getEncounter>>
->;
-export type GetEncounterQueryError = ErrorType<unknown>;
-
-/**
- * @summary Get current enemy encounter (if any)
- */
-
-export function useGetEncounter<
-  TData = Awaited<ReturnType<typeof getEncounter>>,
-  TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getEncounter>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetEncounterQueryOptions(options);
-
-  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
-    queryKey: QueryKey;
+    return attackPlayer(data, requestOptions);
   };
 
-  return { ...query, queryKey: queryOptions.queryKey };
-}
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AttackPlayerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof attackPlayer>>
+>;
+export type AttackPlayerMutationBody = BodyType<AttackPlayerBody>;
+export type AttackPlayerMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Attack another player at same position
+ */
+export const useAttackPlayer = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof attackPlayer>>,
+    TError,
+    { data: BodyType<AttackPlayerBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof attackPlayer>>,
+  TError,
+  { data: BodyType<AttackPlayerBody> },
+  TContext
+> => {
+  return useMutation(getAttackPlayerMutationOptions(options));
+};

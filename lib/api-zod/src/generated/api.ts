@@ -3,12 +3,11 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -16,8 +15,26 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * @summary Get player data
+ * @summary Get all players (for map display)
  */
+export const GetPlayersResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  hp: zod.number(),
+  maxHp: zod.number(),
+  level: zod.number(),
+  x: zod.number(),
+  y: zod.number(),
+});
+export const GetPlayersResponse = zod.array(GetPlayersResponseItem);
+
+/**
+ * @summary Get a player by ID
+ */
+export const GetPlayerParams = zod.object({
+  id: zod.coerce.number(),
+});
+
 export const GetPlayerResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
@@ -41,6 +58,10 @@ export const CreatePlayerBody = zod.object({
 /**
  * @summary Move player on the map
  */
+export const MovePlayerParams = zod.object({
+  id: zod.coerce.number(),
+});
+
 export const MovePlayerBody = zod.object({
   direction: zod.enum(["up", "down", "left", "right"]),
 });
@@ -59,8 +80,12 @@ export const MovePlayerResponse = zod.object({
 });
 
 /**
- * @summary Use a health potion from inventory
+ * @summary Use a health potion
  */
+export const UsePotionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
 export const UsePotionResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
@@ -75,8 +100,32 @@ export const UsePotionResponse = zod.object({
 });
 
 /**
- * @summary Attack the current enemy
+ * @summary Get current monster encounter for player
  */
+export const GetEncounterParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetEncounterResponse = zod.object({
+  hasEnemy: zod.boolean(),
+  enemy: zod.union([
+    zod.object({
+      name: zod.string(),
+      hp: zod.number(),
+      maxHp: zod.number(),
+      level: zod.number(),
+    }),
+    zod.null(),
+  ]),
+});
+
+/**
+ * @summary Attack the current monster
+ */
+export const AttackEnemyParams = zod.object({
+  id: zod.coerce.number(),
+});
+
 export const AttackEnemyResponse = zod.object({
   player: zod.object({
     id: zod.number(),
@@ -107,17 +156,42 @@ export const AttackEnemyResponse = zod.object({
 });
 
 /**
- * @summary Get current enemy encounter (if any)
+ * @summary Attack another player at same position
  */
-export const GetEncounterResponse = zod.object({
-  hasEnemy: zod.boolean(),
-  enemy: zod.union([
-    zod.object({
-      name: zod.string(),
-      hp: zod.number(),
-      maxHp: zod.number(),
-      level: zod.number(),
-    }),
-    zod.null(),
-  ]),
+export const AttackPlayerBody = zod.object({
+  attackerId: zod.number(),
+  targetId: zod.number(),
+});
+
+export const AttackPlayerResponse = zod.object({
+  attacker: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    hp: zod.number(),
+    maxHp: zod.number(),
+    gold: zod.number(),
+    x: zod.number(),
+    y: zod.number(),
+    potions: zod.number(),
+    level: zod.number(),
+    xp: zod.number(),
+  }),
+  target: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    hp: zod.number(),
+    maxHp: zod.number(),
+    gold: zod.number(),
+    x: zod.number(),
+    y: zod.number(),
+    potions: zod.number(),
+    level: zod.number(),
+    xp: zod.number(),
+  }),
+  attackerDamage: zod.number(),
+  targetDamage: zod.number(),
+  message: zod.string(),
+  targetDefeated: zod.boolean(),
+  goldStolen: zod.number(),
+  attackerDied: zod.boolean(),
 });

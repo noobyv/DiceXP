@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Browser RPG API
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 export interface HealthStatus {
   status: string;
@@ -26,6 +26,16 @@ export interface Player {
   xp: number;
 }
 
+export interface PlayerSummary {
+  id: number;
+  name: string;
+  hp: number;
+  maxHp: number;
+  level: number;
+  x: number;
+  y: number;
+}
+
 export interface CreatePlayerBody {
   name: string;
 }
@@ -42,6 +52,11 @@ export const MovePlayerBodyDirection = {
 
 export interface MovePlayerBody {
   direction: MovePlayerBodyDirection;
+}
+
+export interface AttackPlayerBody {
+  attackerId: number;
+  targetId: number;
 }
 
 export interface Enemy {
@@ -62,6 +77,17 @@ export interface CombatResult {
   goldGained: number;
   playerDied: boolean;
   leveledUp: boolean;
+}
+
+export interface PvpCombatResult {
+  attacker: Player;
+  target: Player;
+  attackerDamage: number;
+  targetDamage: number;
+  message: string;
+  targetDefeated: boolean;
+  goldStolen: number;
+  attackerDied: boolean;
 }
 
 export interface EncounterResult {
