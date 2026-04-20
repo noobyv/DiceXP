@@ -278,6 +278,41 @@ router.post("/player/:id/enter-dungeon", async (req, res): Promise<void> => {
   res.json(getPlayerFromRow(updated));
 });
 
+router.post("/player/:id/engage", async (req, res): Promise<void> => {
+  const params = GetPlayerParams.safeParse({ id: req.params.id });
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid player ID" });
+    return;
+  }
+  const [player] = await db
+    .select()
+    .from(playersTable)
+    .where(eq(playersTable.id, params.data.id));
+  if (!player) {
+    res.status(404).json({ error: "Player not found" });
+    return;
+  }
+  if (player.enemyHp) {
+    res.status(400).json({ error: "Already in combat" });
+    return;
+  }
+  const [spawned] = await db
+    .select()
+    .from(spawnedEnemiesTable)
+    .where(and(eq(spawnedEnemiesTable.x, player.x), eq(spawnedEnemiesTable.y, player.y)));
+  if (!spawned) {
+    res.status(400).json({ error: "No spawned enemy at this location" });
+    return;
+  }
+  const maxHp = spawned.level * 30;
+  const [updated] = await db
+    .update(playersTable)
+    .set({ enemyName: spawned.name, enemyHp: maxHp, enemyMaxHp: maxHp, enemyLevel: spawned.level })
+    .where(eq(playersTable.id, params.data.id))
+    .returning();
+  res.json(getPlayerFromRow(updated));
+});
+
 router.post("/player/:id/exit-dungeon", async (req, res): Promise<void> => {
   const params = GetPlayerParams.safeParse({ id: req.params.id });
   if (!params.success) {

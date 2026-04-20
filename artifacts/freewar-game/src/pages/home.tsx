@@ -25,10 +25,6 @@ import {
   Coins,
   Heart,
   Sword,
-  ArrowUp,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
   Skull,
   Crosshair,
   Sparkles,
@@ -38,6 +34,10 @@ import {
   Swords,
   DoorOpen,
   DoorClosed,
+  Settings,
+  X,
+  Bell,
+  BellOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +46,7 @@ import { Progress } from "@/components/ui/progress";
 import AdminPanel from "./admin-panel";
 
 const PLAYER_ID_KEY = "freewar_player_id";
+const NOTIF_KEY = "freewar_notifications_disabled";
 
 function rollDice(): number {
   return Math.floor(Math.random() * 6) + 1;
@@ -80,9 +81,26 @@ export default function Game() {
   const [stepsLeft, setStepsLeft] = useState(0);
   const [isRolling, setIsRolling] = useState(false);
   const [sideTab, setSideTab] = useState<SideTab>("players");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notificationsDisabled, setNotificationsDisabled] = useState(
+    () => localStorage.getItem(NOTIF_KEY) === "true"
+  );
 
   const playerId = myPlayerId ?? 0;
   const enabled = myPlayerId !== null;
+
+  const notify = useCallback(
+    (args: Parameters<typeof toast>[0]) => {
+      if (!notificationsDisabled) toast(args);
+    },
+    [notificationsDisabled, toast]
+  );
+
+  const toggleNotifications = () => {
+    const next = !notificationsDisabled;
+    setNotificationsDisabled(next);
+    localStorage.setItem(NOTIF_KEY, String(next));
+  };
 
   const { data: player, isLoading: isPlayerLoading, error: playerError } = useGetPlayer(playerId, {
     query: { enabled, queryKey: getGetPlayerQueryKey(playerId), refetchInterval: 5000 },
@@ -158,22 +176,42 @@ export default function Game() {
     }, 80);
   };
 
-  const handleMove = (direction: "up" | "down" | "left" | "right") => {
-    if (!myPlayerId || encounter?.hasEnemy || stepsLeft <= 0) return;
-    moveMutation.mutate(
-      { id: myPlayerId, data: { direction } },
-      {
-        onSuccess: () => {
-          refreshGameState();
-          setStepsLeft((prev) => {
-            const next = prev - 1;
-            if (next === 0) setDiceValue(null);
-            return next;
-          });
-        },
+  const handleMove = useCallback(
+    (direction: "up" | "down" | "left" | "right") => {
+      if (!myPlayerId || encounter?.hasEnemy || stepsLeft <= 0) return;
+      moveMutation.mutate(
+        { id: myPlayerId, data: { direction } },
+        {
+          onSuccess: () => {
+            refreshGameState();
+            setStepsLeft((prev) => {
+              const next = prev - 1;
+              if (next === 0) setDiceValue(null);
+              return next;
+            });
+          },
+        }
+      );
+    },
+    [myPlayerId, encounter, stepsLeft, moveMutation, refreshGameState]
+  );
+
+  const handleTileClick = useCallback(
+    (worldX: number, worldY: number) => {
+      if (!player || encounter?.hasEnemy || stepsLeft <= 0 || moveMutation.isPending) return;
+      const dx = worldX - player.x;
+      const dy = worldY - player.y;
+      if (dx === 0 && dy === 0) return;
+      let direction: "up" | "down" | "left" | "right";
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        direction = dx > 0 ? "right" : "left";
+      } else {
+        direction = dy > 0 ? "down" : "up";
       }
-    );
-  };
+      handleMove(direction);
+    },
+    [player, encounter, stepsLeft, moveMutation.isPending, handleMove]
+  );
 
   const handleAttackMonster = () => {
     if (!myPlayerId) return;
@@ -183,13 +221,29 @@ export default function Game() {
         onSuccess: (result) => {
           refreshGameState();
           setCombatLog((prev) => [result.message, ...prev].slice(0, 5));
-          if (result.enemyDefeated) toast({ title: "Victory!", description: `+${result.xpGained} XP, +${result.goldGained} Gold` });
-          if (result.leveledUp) toast({ title: "Level Up!", description: "You grow stronger." });
-          if (result.playerDied) toast({ title: "You Died", description: "Lost half your gold.", variant: "destructive" });
+          if (result.enemyDefeated) notify({ title: "Victory!", description: `+${result.xpGained} XP, +${result.goldGained} Gold` });
+          if (result.leveledUp) notify({ title: "Level Up!", description: "You grow stronger." });
+          if (result.playerDied) notify({ title: "You Died", description: "Lost half your gold.", variant: "destructive" });
         },
-        onError: () => toast({ title: "Attack failed", variant: "destructive" }),
+        onError: () => notify({ title: "Attack failed", variant: "destructive" }),
       }
     );
+  };
+
+  const handleEngageMonster = async () => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/engage`, { method: "POST" });
+      if (res.ok) {
+        refreshGameState();
+        notify({ title: "Combat started!", description: "Fight the monster." });
+      } else {
+        const data = await res.json();
+        notify({ title: "Cannot engage", description: data.error, variant: "destructive" });
+      }
+    } catch {
+      notify({ title: "Network error", variant: "destructive" });
+    }
   };
 
   const handleAttackPlayer = (targetId: number, targetName: string) => {
@@ -200,10 +254,10 @@ export default function Game() {
         onSuccess: (result) => {
           refreshGameState();
           setCombatLog((prev) => [result.message, ...prev].slice(0, 5));
-          if (result.targetDefeated) toast({ title: `Defeated ${targetName}!`, description: `Stole ${result.goldStolen} gold!` });
-          else toast({ title: "PvP Strike!", description: result.message });
+          if (result.targetDefeated) notify({ title: `Defeated ${targetName}!`, description: `Stole ${result.goldStolen} gold!` });
+          else notify({ title: "PvP Strike!", description: result.message });
         },
-        onError: () => toast({ title: "Attack failed", variant: "destructive" }),
+        onError: () => notify({ title: "Attack failed", variant: "destructive" }),
       }
     );
   };
@@ -215,7 +269,7 @@ export default function Game() {
       {
         onSuccess: () => {
           refreshGameState();
-          toast({ title: "Healed", description: "Your wounds close." });
+          notify({ title: "Healed", description: "Your wounds close." });
         },
       }
     );
@@ -228,7 +282,7 @@ export default function Game() {
       {
         onSuccess: () => {
           refreshGameState();
-          toast({ title: "Entering Dungeon", description: "Beware — monsters lurk within." });
+          notify({ title: "Entering Dungeon", description: "Beware — monsters lurk within." });
         },
         onError: (e: Error) => toast({ title: "Cannot enter", description: e.message, variant: "destructive" }),
       }
@@ -242,7 +296,7 @@ export default function Game() {
       {
         onSuccess: () => {
           refreshGameState();
-          toast({ title: "Returned to surface", description: "The light of day greets you." });
+          notify({ title: "Returned to surface", description: "The light of day greets you." });
         },
         onError: (e: Error) => toast({ title: "Cannot exit", description: e.message, variant: "destructive" }),
       }
@@ -336,12 +390,13 @@ export default function Game() {
 
   const otherPlayers = (allPlayers ?? []).filter((p) => p.id !== myPlayerId);
   const playersAtMyPosition = otherPlayers.filter((p) => p.x === player.x && p.y === player.y);
-
   const enemiesAtMyPosition = (spawnedEnemies ?? []).filter(
     (e) => e.x === player.x && e.y === player.y
   );
 
   const canMoveNow = !encounter?.hasEnemy && stepsLeft > 0 && !moveMutation.isPending;
+  const isModerator = player.role === "moderator";
+  const onlineCount = allPlayers?.length ?? 1;
 
   const grid = [];
   for (let row = 0; row < MAP_SIZE; row++) {
@@ -350,6 +405,7 @@ export default function Game() {
       const worldY = player.y - HALF_MAP + row;
       const isMe = worldX === player.x && worldY === player.y;
       const playersHere = otherPlayers.filter((p) => p.x === worldX && p.y === worldY);
+      const hasEnemyHere = (spawnedEnemies ?? []).some((e) => e.x === worldX && e.y === worldY);
 
       let bgColor: string;
       if (inDungeon) {
@@ -364,10 +420,13 @@ export default function Game() {
         }
       }
 
+      const clickable = canMoveNow && !isMe;
+
       grid.push(
         <div
           key={`${worldX},${worldY}`}
-          className={`aspect-square flex items-center justify-center border border-border/30 relative ${bgColor} ${isMe ? "ring-2 ring-primary z-10" : ""}`}
+          onClick={() => handleTileClick(worldX, worldY)}
+          className={`aspect-square flex items-center justify-center border border-border/30 relative ${bgColor} ${isMe ? "ring-2 ring-primary z-10" : ""} ${clickable ? "cursor-pointer hover:brightness-125 active:brightness-150 transition-all" : "cursor-default"}`}
         >
           {isMe && <Shield className="w-4 h-4 text-primary fill-primary" />}
           {!isMe && playersHere.length > 0 && (
@@ -378,15 +437,64 @@ export default function Game() {
               )}
             </div>
           )}
+          {!isMe && hasEnemyHere && playersHere.length === 0 && (
+            <Skull className="w-3 h-3 text-red-500/70" />
+          )}
         </div>
       );
     }
   }
 
-  const isModerator = player.role === "moderator";
-
   return (
     <div className="min-h-[100dvh] flex flex-col max-w-md mx-auto bg-background text-foreground border-x border-border">
+
+      {/* Settings Modal */}
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setSettingsOpen(false); }}
+        >
+          <Card className="w-72 border-border bg-card mx-4 shadow-2xl">
+            <CardHeader className="pb-3 border-b border-border">
+              <CardTitle className="text-base font-serif text-primary flex items-center justify-between">
+                <span>Settings</span>
+                <button onClick={() => setSettingsOpen(false)} className="text-muted-foreground hover:text-foreground transition-colors">
+                  <X className="w-5 h-5" />
+                </button>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-4">
+              {/* Notification toggle */}
+              <div className="flex items-center justify-between py-1">
+                <div className="flex items-center gap-2">
+                  {notificationsDisabled ? <BellOff className="w-4 h-4 text-muted-foreground" /> : <Bell className="w-4 h-4 text-emerald-400" />}
+                  <span className="text-sm text-foreground">Notifications</span>
+                </div>
+                <button
+                  onClick={toggleNotifications}
+                  className={`relative w-12 h-6 rounded-full transition-colors focus:outline-none ${notificationsDisabled ? "bg-zinc-700" : "bg-emerald-600"}`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${notificationsDisabled ? "translate-x-0" : "translate-x-6"}`}
+                  />
+                </button>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                {notificationsDisabled ? "Notifications are off" : "Notifications are on"}
+              </p>
+
+              <div className="pt-2 border-t border-border">
+                <button
+                  className="text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors underline-offset-2 hover:underline"
+                  onClick={() => { setSettingsOpen(false); handleRespawn(); }}
+                >
+                  Switch character
+                </button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Stats Bar */}
       <div className={`p-3 border-b sticky top-0 z-20 ${inDungeon ? "bg-red-950/50 border-red-900/50" : "bg-card border-border"}`}>
@@ -400,16 +508,20 @@ export default function Game() {
               <span className="text-[9px] font-bold text-red-400 bg-red-950/50 border border-red-700/40 px-1 py-0.5 rounded shrink-0">DUNGEON</span>
             )}
           </div>
-          <div className="flex items-center gap-3 text-xs shrink-0">
+          <div className="flex items-center gap-2.5 text-xs shrink-0">
             <span className="flex items-center gap-1 text-emerald-400">
               <Sparkles className="w-3 h-3" /> Lvl {player.level}
             </span>
             <span className="flex items-center gap-1 text-primary">
               <Coins className="w-3 h-3" /> {player.gold}
             </span>
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <Users className="w-3 h-3" /> {(allPlayers?.length ?? 1)}
-            </span>
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="text-muted-foreground hover:text-foreground transition-colors p-1 -mr-1"
+              aria-label="Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -427,6 +539,14 @@ export default function Game() {
       {/* Scrollable Content */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
 
+        {/* Online Players Banner */}
+        <div className="flex items-center justify-center gap-2 py-1.5 px-3 bg-muted/20 rounded-lg border border-border/50">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="text-xs text-muted-foreground">
+            <span className="text-emerald-400 font-semibold">{onlineCount}</span> {onlineCount === 1 ? "player" : "players"} online
+          </span>
+        </div>
+
         {/* Map */}
         <Card className={`overflow-hidden ${inDungeon ? "border-red-800/50 bg-red-950/10" : "bg-card border-border"}`}>
           <CardHeader className={`py-2 px-3 border-b ${inDungeon ? "bg-red-950/30 border-red-900/40" : "bg-muted/30 border-border"}`}>
@@ -437,13 +557,15 @@ export default function Game() {
               <span className="font-mono text-muted-foreground">[{player.x}, {inDungeon ? player.y - DUNGEON_OFFSET : player.y}]</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-3 flex justify-center">
+          <CardContent className="p-2">
+            {canMoveNow && (
+              <p className="text-[10px] text-muted-foreground text-center mb-1.5">Tap a tile to move</p>
+            )}
             <div className="grid grid-cols-7 gap-0.5 w-full">
               {grid}
             </div>
           </CardContent>
 
-          {/* Enter / Exit dungeon */}
           {isOnDungeonTile && !encounter?.hasEnemy && (
             <div className="px-3 pb-3">
               <Button
@@ -470,7 +592,6 @@ export default function Game() {
             </div>
           )}
 
-          {/* Tile legend */}
           {!inDungeon && (tiles ?? []).length > 0 && (
             <div className="px-3 pb-2 flex gap-3 text-[10px] text-muted-foreground">
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-amber-900/60 inline-block" />City</span>
@@ -480,7 +601,38 @@ export default function Game() {
           )}
         </Card>
 
-        {/* Monster Combat Panel (always show when active) */}
+        {/* Dice + Potion row (under the map, hidden during active combat) */}
+        {!encounter?.hasEnemy && (
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="h-14 w-14 shrink-0 p-0 flex-col gap-0.5 relative"
+              disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
+              onClick={handleUsePotion}
+            >
+              <Heart className="w-5 h-5 text-red-500" />
+              <span className="text-[10px] text-muted-foreground">Potion</span>
+              <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
+                {player.potions}
+              </span>
+            </Button>
+            <Button
+              variant={stepsLeft > 0 ? "outline" : "secondary"}
+              className="h-14 flex-1 text-sm gap-2"
+              onClick={handleRollDice}
+              disabled={isRolling || stepsLeft > 0}
+            >
+              <Dices className="w-5 h-5" />
+              {isRolling
+                ? (diceValue ? DICE_FACES[diceValue] : "...")
+                : diceValue
+                ? `${DICE_FACES[diceValue]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
+                : "Roll Dice to Move"}
+            </Button>
+          </div>
+        )}
+
+        {/* Monster Combat Panel */}
         {encounter?.hasEnemy && encounter.enemy && (
           <Card className="border-red-800/50 bg-red-950/20">
             <CardHeader className="py-2 px-3 border-b border-red-800/30">
@@ -510,19 +662,19 @@ export default function Game() {
           </Card>
         )}
 
-        {/* Tabs: Players / Monsters (only when no active combat) */}
+        {/* Tabs: Players / Monsters */}
         {!encounter?.hasEnemy && (
           <Card className="border-border bg-card">
             <CardHeader className="py-0 px-0">
               <div className="flex border-b border-border">
                 <button
-                  className={`flex-1 py-2.5 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${sideTab === "players" ? "text-amber-400 border-b-2 border-amber-400 -mb-px" : "text-muted-foreground"}`}
+                  className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${sideTab === "players" ? "text-amber-400 border-b-2 border-amber-400 -mb-px" : "text-muted-foreground"}`}
                   onClick={() => setSideTab("players")}
                 >
                   <Users className="w-3.5 h-3.5" /> Players ({playersAtMyPosition.length})
                 </button>
                 <button
-                  className={`flex-1 py-2.5 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${sideTab === "monsters" ? "text-red-400 border-b-2 border-red-400 -mb-px" : "text-muted-foreground"}`}
+                  className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${sideTab === "monsters" ? "text-red-400 border-b-2 border-red-400 -mb-px" : "text-muted-foreground"}`}
                   onClick={() => setSideTab("monsters")}
                 >
                   <Skull className="w-3.5 h-3.5" /> Monsters ({enemiesAtMyPosition.length})
@@ -533,7 +685,7 @@ export default function Game() {
               {sideTab === "players" && (
                 <>
                   {playersAtMyPosition.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-2">No other adventurers here</p>
+                    <p className="text-xs text-muted-foreground text-center py-3">No other adventurers here</p>
                   ) : (
                     <div className="space-y-2">
                       {playersAtMyPosition.map((p) => (
@@ -548,7 +700,7 @@ export default function Game() {
                           <Button
                             size="sm"
                             variant="destructive"
-                            className="h-10 px-3 shrink-0 text-xs"
+                            className="h-11 px-4 shrink-0 text-xs"
                             onClick={() => handleAttackPlayer(p.id, p.name)}
                             disabled={attackPlayerMutation.isPending}
                           >
@@ -563,7 +715,7 @@ export default function Game() {
               {sideTab === "monsters" && (
                 <>
                   {enemiesAtMyPosition.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-2">No monsters here</p>
+                    <p className="text-xs text-muted-foreground text-center py-3">No monsters here</p>
                   ) : (
                     <div className="space-y-2">
                       {enemiesAtMyPosition.map((e) => (
@@ -573,10 +725,17 @@ export default function Game() {
                               <span className="text-red-300 font-medium flex items-center gap-1">
                                 <Skull className="w-3 h-3" /> {e.name}
                               </span>
-                              <span className="text-muted-foreground shrink-0">Lvl {e.level}</span>
+                              <span className="text-muted-foreground shrink-0">Lvl {e.level} · HP {e.level * 30}</span>
                             </div>
-                            <p className="text-[10px] text-muted-foreground mt-0.5">Move onto this tile to fight</p>
                           </div>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-11 px-4 shrink-0 text-xs bg-red-900 hover:bg-red-800"
+                            onClick={handleEngageMonster}
+                          >
+                            <Sword className="w-3 h-3 mr-1" /> Fight!
+                          </Button>
                         </div>
                       ))}
                     </div>
@@ -587,7 +746,7 @@ export default function Game() {
           </Card>
         )}
 
-        {/* Combat log (no active combat) */}
+        {/* Combat log */}
         {!encounter?.hasEnemy && combatLog.length > 0 && (
           <div className="bg-card rounded border border-border p-2 space-y-1 max-h-20 overflow-y-auto">
             {combatLog.map((log, i) => (
@@ -607,11 +766,9 @@ export default function Game() {
         />
       )}
 
-      {/* Controls */}
-      <div className={`p-3 border-t space-y-3 shrink-0 ${inDungeon ? "bg-red-950/20 border-red-900/40" : "bg-card border-border"}`}>
-
+      {/* Bottom Controls */}
+      <div className={`px-3 pt-3 pb-4 border-t shrink-0 ${inDungeon ? "bg-red-950/20 border-red-900/40" : "bg-card border-border"}`}>
         {encounter?.hasEnemy ? (
-          /* Monster combat controls */
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -633,86 +790,13 @@ export default function Game() {
             </Button>
           </div>
         ) : (
-          /* Movement controls */
-          <div className="space-y-2">
-            {/* Dice + potion row */}
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                className="h-14 w-14 shrink-0 p-0 flex-col gap-0.5 text-[10px] relative"
-                disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
-                onClick={handleUsePotion}
-              >
-                <Heart className="w-5 h-5 text-red-500" />
-                <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
-                  {player.potions}
-                </span>
-              </Button>
-              <Button
-                variant={stepsLeft > 0 ? "outline" : "secondary"}
-                className="h-14 flex-1 text-sm gap-2"
-                onClick={handleRollDice}
-                disabled={isRolling || stepsLeft > 0}
-              >
-                <Dices className="w-5 h-5" />
-                {isRolling
-                  ? diceValue ? DICE_FACES[diceValue] : "..."
-                  : diceValue
-                  ? `${DICE_FACES[diceValue]} ${stepsLeft} left`
-                  : "Roll Dice"}
-              </Button>
-            </div>
-
-            {/* D-Pad */}
-            <div className="grid grid-cols-3 gap-2">
-              <div />
-              <Button
-                variant="secondary"
-                className="h-16 w-full text-base flex-col gap-0.5"
-                onClick={() => handleMove("up")}
-                disabled={!canMoveNow}
-              >
-                <ArrowUp className="w-6 h-6" />
-                <span className="text-[10px]">Up</span>
-              </Button>
-              <div />
-              <Button
-                variant="secondary"
-                className="h-16 w-full text-base flex-col gap-0.5"
-                onClick={() => handleMove("left")}
-                disabled={!canMoveNow}
-              >
-                <ArrowLeft className="w-6 h-6" />
-                <span className="text-[10px]">Left</span>
-              </Button>
-              <Button
-                variant="secondary"
-                className="h-16 w-full text-base flex-col gap-0.5"
-                onClick={() => handleMove("down")}
-                disabled={!canMoveNow}
-              >
-                <ArrowDown className="w-6 h-6" />
-                <span className="text-[10px]">Down</span>
-              </Button>
-              <Button
-                variant="secondary"
-                className="h-16 w-full text-base flex-col gap-0.5"
-                onClick={() => handleMove("right")}
-                disabled={!canMoveNow}
-              >
-                <ArrowRight className="w-6 h-6" />
-                <span className="text-[10px]">Right</span>
-              </Button>
-            </div>
-          </div>
+          <button
+            className="text-xs text-muted-foreground/40 hover:text-muted-foreground underline-offset-2 hover:underline w-full text-center transition-colors"
+            onClick={handleRespawn}
+          >
+            Switch character
+          </button>
         )}
-
-        <button
-          className="text-xs text-muted-foreground/50 hover:text-muted-foreground underline-offset-2 hover:underline w-full text-center transition-colors"
-          onClick={handleRespawn}
-        >
-          Switch character
-        </button>
       </div>
     </div>
   );
