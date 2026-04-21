@@ -92,6 +92,7 @@ export default function Game() {
   const [isRolling, setIsRolling] = useState(false);
   const [isCooldown, setIsCooldown] = useState(false);
   const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
   const [worldOverride, setWorldOverride] = useState<string | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>("players");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -413,6 +414,24 @@ export default function Game() {
     setCombatLog([]);
     setReturnHomeCountdown(null);
   };
+
+  useEffect(() => {
+    if (!myPlayerId) return;
+    const AFK_MS = 5 * 60 * 1000;
+    const onActivity = () => { lastActivityRef.current = Date.now(); };
+    document.addEventListener("pointerdown", onActivity);
+    const interval = setInterval(() => {
+      if (Date.now() - lastActivityRef.current >= AFK_MS) {
+        notify({ title: "Logged out", description: "You were inactive for 5 minutes." });
+        handleRespawn();
+      }
+    }, 30_000);
+    return () => {
+      document.removeEventListener("pointerdown", onActivity);
+      clearInterval(interval);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myPlayerId]);
 
   if (myPlayerId !== null && isPlayerLoading) {
     return (
