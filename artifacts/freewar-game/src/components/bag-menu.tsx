@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { X, Package, Sword, Shield, FlaskConical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
@@ -64,22 +64,20 @@ export default function BagMenu({
   const [filter, setFilter] = useState<FilterTab>("all");
   const [confirmDrop, setConfirmDrop] = useState<string | null>(null);
 
+  // Lock body scroll while the bag is open, restore on unmount
+  useEffect(() => {
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, []);
+
   const visible = inventory.filter(item => matchesFilter(item, filter));
 
   return (
-    /* Full-screen overlay — backdrop dims + blocks the main UI */
-    <div className="fixed inset-0 z-50">
-      {/* Backdrop — semi-transparent, click to close */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
-      {/* Panel — bottom sheet that slides up over the backdrop */}
-      <div className="absolute inset-x-0 bottom-0 top-12 flex flex-col bg-background rounded-t-2xl overflow-hidden shadow-2xl animate-in slide-in-from-bottom-4 duration-200">
+    /* Fullscreen modal — covers everything, body scroll is locked via useEffect */
+    <div className="fixed inset-0 z-[9999] flex flex-col bg-background animate-in fade-in duration-150">
 
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0 bg-card rounded-t-2xl">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0 bg-card">
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-emerald-400" />
             <span className="text-sm font-serif text-emerald-400">Bag</span>
@@ -252,8 +250,6 @@ export default function BagMenu({
             ))
           )}
         </div>
-
-      </div>{/* end panel */}
     </div>
   );
 }
