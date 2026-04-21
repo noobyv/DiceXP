@@ -892,9 +892,6 @@ export default function Game() {
             <span className="text-xs text-muted-foreground">
               <span className={`font-semibold ${inHousing ? "text-blue-400" : "text-emerald-400"}`}>{onlineCount}</span> players online
             </span>
-            {stepsLeft > 0 && (
-              <span className="text-xs text-primary font-medium">· {stepsLeft} step{stepsLeft !== 1 ? "s" : ""} left</span>
-            )}
           </div>
           {!inHousing && worldState && (
             <span className={`text-xs font-mono ${wildernessSecsLeft <= 15 ? "text-red-400 animate-pulse" : "text-orange-400"}`}>
@@ -1037,25 +1034,14 @@ export default function Game() {
           </Button>
         </div>
 
-        {/* Steps indicator — outside the button row so layout never shifts */}
-        <div className="h-5 flex items-center justify-center gap-2">
-          {(stepsLeft > 0 || isRolling || isCooldown) && (
-            <span className="text-[11px] font-mono text-muted-foreground/70">
-              {isRolling
-                ? "Rolling…"
-                : isCooldown
-                ? "Cooling down…"
-                : isAutoWalking
-                ? `walking… ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
-                : `${DICE_FACES[diceValue ?? 1] ?? ""} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`}
-            </span>
-          )}
+        {/* Steps indicator — preserves layout spacing; cancel shown during auto-walk */}
+        <div className="h-5 flex items-center justify-center">
           {isAutoWalking && (
             <button
               onClick={cancelAutoWalk}
               className="text-[11px] font-mono text-destructive/70 hover:text-destructive underline underline-offset-2 transition-colors"
             >
-              cancel
+              cancel walk
             </button>
           )}
         </div>
