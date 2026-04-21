@@ -182,4 +182,28 @@ router.post("/player/:id/quickslot/use", async (req, res): Promise<void> => {
   res.json({ inventory: getInv(updated), quickSlots: getSlots(updated), hp: updated.hp });
 });
 
+router.post("/player/:id/inventory/drop", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid ID" }); return; }
+  const itemName = typeof req.body?.itemName === "string" ? req.body.itemName : null;
+  if (!itemName) { res.status(400).json({ error: "Missing itemName" }); return; }
+
+  const [player] = await db.select().from(playersTable).where(eq(playersTable.id, id));
+  if (!player) { res.status(404).json({ error: "Player not found" }); return; }
+
+  const inventory = getInv(player);
+  const idx = inventory.findIndex(i => i.itemName === itemName);
+  if (idx === -1) { res.status(400).json({ error: "Item not in inventory" }); return; }
+
+  inventory.splice(idx, 1);
+  const quickSlots = getSlots(player).map(s => s?.itemName === itemName ? null : s);
+
+  const [updated] = await db
+    .update(playersTable)
+    .set({ inventory, quickSlots } as Partial<typeof playersTable.$inferInsert>)
+    .where(eq(playersTable.id, id))
+    .returning();
+  res.json({ inventory: getInv(updated), quickSlots: getSlots(updated) });
+});
+
 export default router;

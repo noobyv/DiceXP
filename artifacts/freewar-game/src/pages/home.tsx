@@ -590,6 +590,20 @@ export default function Game() {
     } catch {}
   };
 
+  const handleDropItem = async (itemName: string) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/inventory/drop`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemName }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Error", variant: "destructive" }); return; }
+      setInventory(data.inventory ?? []);
+      setQuickSlots(data.quickSlots ?? [null, null, null, null]);
+    } catch {}
+  };
+
   const handleUseQuickSlot = async (slot: number) => {
     if (!myPlayerId) return;
     const qs = quickSlots[slot];
@@ -1279,6 +1293,7 @@ export default function Game() {
           onUse={handleUseFromInventory}
           onEquip={handleEquipItem}
           onAssignSlot={handleAssignSlot}
+          onDrop={handleDropItem}
         />
       )}
 

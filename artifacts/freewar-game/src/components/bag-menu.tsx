@@ -1,4 +1,5 @@
-import { X, Package, Sword, Shield, FlaskConical } from "lucide-react";
+import { useState } from "react";
+import { X, Package, Sword, Shield, FlaskConical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 
@@ -26,6 +27,21 @@ const TYPE_ICONS: Record<string, ReactNode> = {
   resource: <Package className="w-3.5 h-3.5 text-zinc-400 shrink-0" />,
 };
 
+type FilterTab = "all" | "equipment" | "consumable" | "resource";
+
+const FILTER_LABELS: { key: FilterTab; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "equipment", label: "Equipment" },
+  { key: "consumable", label: "Consumables" },
+  { key: "resource", label: "Resources" },
+];
+
+function matchesFilter(item: InventoryItem, filter: FilterTab): boolean {
+  if (filter === "all") return true;
+  if (filter === "equipment") return item.type === "weapon" || item.type === "armor";
+  return item.type === filter;
+}
+
 interface BagMenuProps {
   inventory: InventoryItem[];
   quickSlots: QuickSlot[];
@@ -33,9 +49,15 @@ interface BagMenuProps {
   onUse: (itemName: string) => Promise<void>;
   onEquip: (itemName: string) => Promise<void>;
   onAssignSlot: (slot: number, itemName: string | null) => Promise<void>;
+  onDrop: (itemName: string) => Promise<void>;
 }
 
-export default function BagMenu({ inventory, quickSlots, onClose, onUse, onEquip, onAssignSlot }: BagMenuProps) {
+export default function BagMenu({ inventory, quickSlots, onClose, onUse, onEquip, onAssignSlot, onDrop }: BagMenuProps) {
+  const [filter, setFilter] = useState<FilterTab>("all");
+  const [confirmDrop, setConfirmDrop] = useState<string | null>(null);
+
+  const visible = inventory.filter(item => matchesFilter(item, filter));
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background">
       {/* Header */}
@@ -53,22 +75,18 @@ export default function BagMenu({ inventory, quickSlots, onClose, onUse, onEquip
         </button>
       </div>
 
-      {/* Quickslots section */}
+      {/* Quickslots */}
       <div className="px-4 pt-3 pb-3 border-b border-border/60 shrink-0 bg-card/40">
         <p className="text-[10px] font-medium text-muted-foreground/60 uppercase tracking-widest mb-2.5">
-          Quickslots — tap a slot number in the list below to assign
+          Quickslots
         </p>
         <div className="flex gap-2">
           {quickSlots.map((qs, i) => {
             const item = qs ? inventory.find(it => it.itemName === qs.itemName) : null;
             return (
               <div key={i} className="flex-1 relative">
-                <div
-                  className={`rounded-lg border min-h-[56px] flex flex-col items-center justify-center px-1 py-1.5 gap-0.5
-                    ${item
-                      ? "border-primary/30 bg-primary/10"
-                      : "border-dashed border-border/30 bg-muted/5"}`}
-                >
+                <div className={`rounded-lg border min-h-[52px] flex flex-col items-center justify-center px-1 py-1.5 gap-0.5
+                  ${item ? "border-primary/30 bg-primary/10" : "border-dashed border-border/30 bg-muted/5"}`}>
                   <span className="text-[8px] text-muted-foreground/40 absolute top-1 left-1.5">Q{i + 1}</span>
                   {item ? (
                     <>
@@ -93,20 +111,33 @@ export default function BagMenu({ inventory, quickSlots, onClose, onUse, onEquip
         </div>
       </div>
 
+      {/* Filter tabs */}
+      <div className="flex gap-1 px-4 pt-2.5 pb-0 shrink-0">
+        {FILTER_LABELS.map(({ key, label }) => (
+          <button
+            key={key}
+            onClick={() => setFilter(key)}
+            className={`flex-1 py-1.5 rounded-md text-[11px] font-medium transition-colors border
+              ${filter === key
+                ? "bg-primary/15 border-primary/40 text-primary"
+                : "border-border/30 text-muted-foreground/60 hover:text-foreground hover:border-border/60"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Inventory list */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
-        {inventory.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground/40">
-            <Package className="w-10 h-10" />
-            <p className="text-sm">Your bag is empty</p>
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-3 space-y-2.5">
+        {visible.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-14 gap-3 text-muted-foreground/40">
+            <Package className="w-9 h-9" />
+            <p className="text-sm">{inventory.length === 0 ? "Your bag is empty" : "Nothing in this category"}</p>
           </div>
         ) : (
-          inventory.map((item) => (
-            <div
-              key={item.itemName}
-              className="rounded-xl border border-border/50 bg-card p-3.5 space-y-3"
-            >
-              {/* Item name + qty */}
+          visible.map((item) => (
+            <div key={item.itemName} className="rounded-xl border border-border/50 bg-card p-3.5 space-y-3">
+              {/* Name + qty */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   {TYPE_ICONS[item.type]}
@@ -131,51 +162,72 @@ export default function BagMenu({ inventory, quickSlots, onClose, onUse, onEquip
                 </p>
               )}
 
-              {/* Action buttons */}
-              <div className="flex items-center gap-2 flex-wrap">
-                {item.type === "consumable" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-10 text-sm flex-1 min-w-[70px]"
-                    onClick={() => onUse(item.itemName)}
+              {/* Confirm drop */}
+              {confirmDrop === item.itemName ? (
+                <div className="flex items-center gap-2 rounded-lg bg-destructive/10 border border-destructive/30 px-3 py-2">
+                  <span className="text-xs text-destructive/80 flex-1">Drop this item?</span>
+                  <button
+                    onClick={async () => { await onDrop(item.itemName); setConfirmDrop(null); }}
+                    className="px-3 py-1.5 rounded-md bg-destructive text-destructive-foreground text-xs font-semibold hover:bg-destructive/80 transition-colors"
                   >
-                    Use
-                  </Button>
-                )}
-                {(item.type === "weapon" || item.type === "armor") && (
-                  <Button
-                    size="sm"
-                    variant={item.equipped ? "default" : "outline"}
-                    className="h-10 text-sm flex-1 min-w-[80px]"
-                    onClick={() => onEquip(item.itemName)}
+                    Drop
+                  </button>
+                  <button
+                    onClick={() => setConfirmDrop(null)}
+                    className="px-3 py-1.5 rounded-md border border-border/60 text-xs text-muted-foreground hover:text-foreground transition-colors"
                   >
-                    {item.equipped ? "Unequip" : "Equip"}
-                  </Button>
-                )}
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                /* Action buttons */
+                <div className="flex items-center gap-2 flex-wrap">
+                  {item.type === "consumable" && (
+                    <Button size="sm" variant="outline" className="h-10 text-sm flex-1 min-w-[60px]"
+                      onClick={() => onUse(item.itemName)}>
+                      Use
+                    </Button>
+                  )}
+                  {(item.type === "weapon" || item.type === "armor") && (
+                    <Button size="sm" variant={item.equipped ? "default" : "outline"}
+                      className="h-10 text-sm flex-1 min-w-[70px]"
+                      onClick={() => onEquip(item.itemName)}>
+                      {item.equipped ? "Unequip" : "Equip"}
+                    </Button>
+                  )}
 
-                {/* Quickslot assign — only for consumables */}
-                {item.type === "consumable" && (
-                  <div className="flex items-center gap-1.5 ml-auto">
-                    <span className="text-[10px] text-muted-foreground/50 shrink-0">→ Slot</span>
-                    {[0, 1, 2, 3].map((slot) => {
-                      const assigned = quickSlots[slot]?.itemName === item.itemName;
-                      return (
-                        <button
-                          key={slot}
-                          onClick={() => onAssignSlot(slot, assigned ? null : item.itemName)}
-                          className={`w-8 h-10 rounded-lg text-xs font-bold border transition-colors
-                            ${assigned
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "border-border/60 text-muted-foreground hover:border-primary/50 hover:text-foreground"}`}
-                        >
-                          {slot + 1}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                  {/* Quickslot assign — consumables only */}
+                  {item.type === "consumable" && (
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <span className="text-[10px] text-muted-foreground/50 shrink-0">→ Slot</span>
+                      {[0, 1, 2, 3].map((slot) => {
+                        const assigned = quickSlots[slot]?.itemName === item.itemName;
+                        return (
+                          <button
+                            key={slot}
+                            onClick={() => onAssignSlot(slot, assigned ? null : item.itemName)}
+                            className={`w-8 h-10 rounded-lg text-xs font-bold border transition-colors
+                              ${assigned
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "border-border/60 text-muted-foreground hover:border-primary/50 hover:text-foreground"}`}
+                          >
+                            {slot + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Drop button — always available */}
+                  <button
+                    onClick={() => setConfirmDrop(item.itemName)}
+                    className="ml-auto p-2 rounded-md text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-colors"
+                    title="Drop item"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
           ))
         )}
