@@ -58,6 +58,21 @@ export async function initWorld() {
   await pool.query(
     "ALTER TABLE players ADD COLUMN IF NOT EXISTS next_potion_charge_at bigint"
   );
+  await pool.query(
+    "ALTER TABLE players ADD COLUMN IF NOT EXISTS bank jsonb NOT NULL DEFAULT '[]'"
+  );
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS auction_listings (
+      id SERIAL PRIMARY KEY,
+      seller_id INTEGER NOT NULL,
+      seller_name TEXT NOT NULL,
+      item_name TEXT NOT NULL,
+      item_data JSONB NOT NULL,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      price INTEGER NOT NULL,
+      listed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
   await spawnWildernessMonsters();
   setInterval(async () => {
     try {

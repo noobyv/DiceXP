@@ -113,6 +113,17 @@ interface InventoryItem {
 }
 type QuickSlot = { itemName: string } | null;
 
+type AuctionListing = {
+  id: number;
+  sellerId: number;
+  sellerName: string;
+  itemName: string;
+  itemData: InventoryItem;
+  quantity: number;
+  price: number;
+  listedAt: string;
+};
+
 const RARITY_COLORS: Record<string, string> = {
   common: "text-zinc-400",
   uncommon: "text-green-400",
@@ -129,6 +140,8 @@ interface WorldState {
 
 const POTION_MAX_CHARGES = 3;
 const POTION_RECHARGE_MS = 120_000;
+const BANK_TILE = { x: 31, y: 31 };
+const AUCTION_TILE = { x: 37, y: 31 };
 
 export default function Game() {
   const queryClient = useQueryClient();
@@ -162,6 +175,15 @@ export default function Game() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [quickSlots, setQuickSlots] = useState<QuickSlot[]>([null, null, null, null]);
   const [bagOpen, setBagOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [bankItems, setBankItems] = useState<InventoryItem[]>([]);
+  const [bankLoading, setBankLoading] = useState(false);
+  const [auctionOpen, setAuctionOpen] = useState(false);
+  const [auctionListings, setAuctionListings] = useState<AuctionListing[]>([]);
+  const [auctionLoading, setAuctionLoading] = useState(false);
+  const [auctionSellItem, setAuctionSellItem] = useState("");
+  const [auctionSellQty, setAuctionSellQty] = useState("1");
+  const [auctionSellPrice, setAuctionSellPrice] = useState("");
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   const autoWalkPathRef = useRef<Dir[]>([]);
   const autoWalkActiveRef = useRef(false);
@@ -716,6 +738,110 @@ export default function Game() {
     } catch {}
   };
 
+  // ── Bank ─────────────────────────────────────────────────────────────────
+  const fetchBank = async () => {
+    if (!myPlayerId) return;
+    setBankLoading(true);
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/bank`);
+      const data = await res.json();
+      setBankItems(data.bank ?? []);
+    } catch {} finally { setBankLoading(false); }
+  };
+
+  const handleOpenBank = () => { fetchBank(); setBankOpen(true); };
+
+  const handleDeposit = async (itemName: string, quantity: number) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/bank/deposit`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemName, quantity }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Deposit failed", variant: "destructive" }); return; }
+      setBankItems(data.bank ?? []);
+      setInventory(data.inventory ?? []);
+    } catch {}
+  };
+
+  const handleWithdraw = async (itemName: string, quantity: number) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/bank/withdraw`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemName, quantity }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Withdraw failed", variant: "destructive" }); return; }
+      setBankItems(data.bank ?? []);
+      setInventory(data.inventory ?? []);
+    } catch {}
+  };
+
+  // ── Auction House ─────────────────────────────────────────────────────────
+  const fetchAuction = async () => {
+    setAuctionLoading(true);
+    try {
+      const res = await fetch("/api/auction/listings");
+      const data = await res.json();
+      setAuctionListings(data.listings ?? []);
+    } catch {} finally { setAuctionLoading(false); }
+  };
+
+  const handleOpenAuction = () => { fetchAuction(); setAuctionOpen(true); };
+
+  const handleBuyListing = async (listingId: number) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/auction/${listingId}/buy`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId: myPlayerId }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Purchase failed", variant: "destructive" }); return; }
+      notify({ title: "Item purchased!" });
+      fetchAuction();
+      refreshGameState();
+    } catch {}
+  };
+
+  const handleListItem = async () => {
+    if (!myPlayerId || !auctionSellItem) return;
+    const price = parseInt(auctionSellPrice, 10);
+    const qty = parseInt(auctionSellQty, 10);
+    if (isNaN(price) || price < 1 || isNaN(qty) || qty < 1) {
+      notify({ title: "Invalid price or quantity", variant: "destructive" }); return;
+    }
+    try {
+      const res = await fetch("/api/auction/list", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId: myPlayerId, itemName: auctionSellItem, quantity: qty, price }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Listing failed", variant: "destructive" }); return; }
+      notify({ title: "Item listed on Auction House!" });
+      setAuctionSellItem(""); setAuctionSellQty("1"); setAuctionSellPrice("");
+      setInventory(data.inventory ?? []);
+      fetchAuction();
+    } catch {}
+  };
+
+  const handleCancelListing = async (listingId: number) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/auction/${listingId}/cancel`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId: myPlayerId }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Cancel failed", variant: "destructive" }); return; }
+      notify({ title: "Listing cancelled" });
+      refreshGameState();
+      fetchAuction();
+    } catch {}
+  };
+
   const handleUseQuickSlot = async (slot: number) => {
     if (!myPlayerId) return;
     const qs = quickSlots[slot];
@@ -841,6 +967,8 @@ export default function Game() {
   const surfaceX = player.x;
   const surfaceY = inDungeon ? (player.dungeonReturnY ?? player.y) : player.y;
   const isOnDungeonTile = !inDungeon && !inHousing && tileMap.get(`${surfaceX},${surfaceY}`) === "dungeon";
+  const isOnBankTile = inHousing && player.x === BANK_TILE.x && player.y === BANK_TILE.y;
+  const isOnAuctionTile = inHousing && player.x === AUCTION_TILE.x && player.y === AUCTION_TILE.y;
 
   const otherPlayers = (allPlayers ?? []).filter((p) => p.id !== myPlayerId);
   const playersAtMyPosition = otherPlayers.filter((p) => p.x === player.x && p.y === player.y);
@@ -898,15 +1026,23 @@ export default function Game() {
       }
 
       const clickable = canMoveNow && !isMe;
+      const isBankHere = inHousing && worldX === BANK_TILE.x && worldY === BANK_TILE.y;
+      const isAuctionHere = inHousing && worldX === AUCTION_TILE.x && worldY === AUCTION_TILE.y;
 
       grid.push(
         <div
           key={`${worldX},${worldY}`}
           onClick={() => handleTileClick(worldX, worldY)}
-          className={`aspect-square flex items-center justify-center border border-border/30 relative ${bgColor} ${isMe ? (inHousing ? "ring-2 ring-blue-400 z-10" : "ring-2 ring-primary z-10") : ""} ${clickable ? "cursor-pointer hover:brightness-125 active:brightness-150 transition-all" : "cursor-default"}`}
+          className={`aspect-square flex items-center justify-center border border-border/30 relative ${bgColor} ${isMe ? (inHousing ? "ring-2 ring-blue-400 z-10" : "ring-2 ring-primary z-10") : ""} ${clickable ? "cursor-pointer hover:brightness-125 active:brightness-150 transition-all" : "cursor-default"} ${isBankHere ? "ring-1 ring-cyan-500/60" : ""} ${isAuctionHere ? "ring-1 ring-amber-500/60" : ""}`}
         >
           {isMe && <Shield className={`w-4 h-4 ${inHousing ? "text-blue-400 fill-blue-400" : "text-primary fill-primary"}`} />}
-          {!isMe && playersHere.length > 0 && (
+          {!isMe && isBankHere && (
+            <span className="text-cyan-400 font-bold text-[10px] leading-none">B</span>
+          )}
+          {!isMe && isAuctionHere && (
+            <span className="text-amber-400 font-bold text-[10px] leading-none">A</span>
+          )}
+          {!isMe && !isBankHere && !isAuctionHere && playersHere.length > 0 && (
             <div className="flex items-center justify-center">
               <User className="w-3 h-3 text-amber-400" />
               {playersHere.length > 1 && (
@@ -954,6 +1090,180 @@ export default function Game() {
               The wilderness collapses...
             </p>
           )}
+        </div>
+      )}
+
+      {/* ── Bank Modal ──────────────────────────────────────────────────────── */}
+      {bankOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-y-auto">
+          <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-cyan-950/80 border-b border-cyan-800/50 backdrop-blur-sm">
+            <h2 className="font-serif text-lg text-cyan-300">Bank</h2>
+            <button onClick={() => setBankOpen(false)} className="text-muted-foreground hover:text-foreground">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="flex-1 p-3 space-y-4 max-w-md mx-auto w-full">
+            {bankLoading ? (
+              <p className="text-center text-muted-foreground py-8">Loading…</p>
+            ) : (
+              <>
+                {/* Inventory section */}
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Your Inventory</p>
+                  {inventory.length === 0 ? (
+                    <p className="text-xs text-muted-foreground italic">Nothing to deposit.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {inventory.map((item) => (
+                        <div key={item.itemName} className="flex items-center justify-between bg-muted/30 rounded-md px-3 py-2 border border-border/40">
+                          <div>
+                            <span className={`text-sm font-medium ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
+                            <span className="text-xs text-muted-foreground ml-2">×{item.quantity}</span>
+                          </div>
+                          <Button
+                            size="sm"
+                            className="h-7 text-xs bg-cyan-900 hover:bg-cyan-800 text-cyan-100 border border-cyan-700/40"
+                            onClick={() => handleDeposit(item.itemName, 1)}
+                          >
+                            Deposit
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {/* Bank storage section */}
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Bank Storage</p>
+                  {bankItems.length === 0 ? (
+                    <p className="text-xs text-muted-foreground italic">Bank is empty.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {bankItems.map((item) => (
+                        <div key={item.itemName} className="flex items-center justify-between bg-cyan-950/20 rounded-md px-3 py-2 border border-cyan-800/30">
+                          <div>
+                            <span className={`text-sm font-medium ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
+                            <span className="text-xs text-muted-foreground ml-2">×{item.quantity}</span>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-cyan-700/40 text-cyan-400 hover:bg-cyan-950/40"
+                            onClick={() => handleWithdraw(item.itemName, 1)}
+                          >
+                            Withdraw
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Auction House Modal ──────────────────────────────────────────────── */}
+      {auctionOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-y-auto">
+          <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-amber-950/80 border-b border-amber-800/50 backdrop-blur-sm">
+            <h2 className="font-serif text-lg text-amber-300">Auction House</h2>
+            <button onClick={() => setAuctionOpen(false)} className="text-muted-foreground hover:text-foreground">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="flex-1 p-3 space-y-4 max-w-md mx-auto w-full">
+            {/* Sell an item */}
+            <div className="bg-amber-950/20 border border-amber-800/30 rounded-lg p-3 space-y-2">
+              <p className="text-xs font-semibold text-amber-400 uppercase tracking-wider">List an Item</p>
+              <select
+                value={auctionSellItem}
+                onChange={e => setAuctionSellItem(e.target.value)}
+                className="w-full bg-background border border-border/60 rounded px-2 py-1.5 text-sm text-foreground"
+              >
+                <option value="">Select item…</option>
+                {inventory.map(item => (
+                  <option key={item.itemName} value={item.itemName}>
+                    {item.itemName} (×{item.quantity})
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-2">
+                <Input
+                  type="number"
+                  min={1}
+                  value={auctionSellQty}
+                  onChange={e => setAuctionSellQty(e.target.value)}
+                  placeholder="Qty"
+                  className="w-20 h-8 text-sm"
+                />
+                <Input
+                  type="number"
+                  min={1}
+                  value={auctionSellPrice}
+                  onChange={e => setAuctionSellPrice(e.target.value)}
+                  placeholder="Price (gold)"
+                  className="flex-1 h-8 text-sm"
+                />
+                <Button
+                  size="sm"
+                  className="h-8 bg-amber-800 hover:bg-amber-700 text-amber-100 border border-amber-600/40 text-xs whitespace-nowrap"
+                  onClick={handleListItem}
+                  disabled={!auctionSellItem || !auctionSellPrice}
+                >
+                  List
+                </Button>
+              </div>
+            </div>
+
+            {/* Listings */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">All Listings</p>
+                <button onClick={fetchAuction} className="text-xs text-amber-400 hover:text-amber-300">Refresh</button>
+              </div>
+              {auctionLoading ? (
+                <p className="text-center text-muted-foreground py-6">Loading…</p>
+              ) : auctionListings.length === 0 ? (
+                <p className="text-xs text-muted-foreground italic">No listings yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {auctionListings.map((listing) => {
+                    const isOwn = listing.sellerId === myPlayerId;
+                    return (
+                      <div key={listing.id} className="flex items-center justify-between bg-muted/30 rounded-md px-3 py-2 border border-border/40">
+                        <div className="min-w-0 flex-1">
+                          <span className={`text-sm font-medium ${RARITY_COLORS[listing.itemData?.rarity ?? "common"]}`}>{listing.itemName}</span>
+                          <span className="text-xs text-muted-foreground ml-2">×{listing.quantity}</span>
+                          <div className="text-xs text-muted-foreground">{listing.sellerName} · <span className="text-amber-400 font-medium">{listing.price}g</span></div>
+                        </div>
+                        {isOwn ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-red-700/40 text-red-400 hover:bg-red-950/30 ml-2 shrink-0"
+                            onClick={() => handleCancelListing(listing.id)}
+                          >
+                            Cancel
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            className="h-7 text-xs bg-amber-900 hover:bg-amber-800 text-amber-100 border border-amber-700/40 ml-2 shrink-0"
+                            onClick={() => handleBuyListing(listing.id)}
+                            disabled={(player?.gold ?? 0) < listing.price}
+                          >
+                            Buy
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1116,6 +1426,28 @@ export default function Game() {
               >
                 <DoorClosed className="w-4 h-4 mr-2" />
                 Exit Dungeon
+              </Button>
+            </div>
+          )}
+
+          {isOnBankTile && (
+            <div className="px-3 pb-3">
+              <Button
+                className="w-full h-12 bg-cyan-900 hover:bg-cyan-800 text-cyan-100 border border-cyan-700/50 font-serif text-sm"
+                onClick={handleOpenBank}
+              >
+                Open Bank
+              </Button>
+            </div>
+          )}
+
+          {isOnAuctionTile && (
+            <div className="px-3 pb-3">
+              <Button
+                className="w-full h-12 bg-amber-900 hover:bg-amber-800 text-amber-100 border border-amber-700/50 font-serif text-sm"
+                onClick={handleOpenAuction}
+              >
+                Open Auction House
               </Button>
             </div>
           )}
