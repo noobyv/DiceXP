@@ -178,12 +178,20 @@ export default function Game() {
   const [bankOpen, setBankOpen] = useState(false);
   const [bankItems, setBankItems] = useState<InventoryItem[]>([]);
   const [bankLoading, setBankLoading] = useState(false);
+  const [bankUsed, setBankUsed] = useState(0);
+  const [bankCapacity, setBankCapacity] = useState(100);
+  const [bankUpgradeCount, setBankUpgradeCount] = useState(0);
+  const [bankNextCost, setBankNextCost] = useState<number | null>(200);
+  const [bankSearch, setBankSearch] = useState("");
+  const [bankFilter, setBankFilter] = useState<"all" | "equipment" | "consumable" | "resource">("all");
   const [auctionOpen, setAuctionOpen] = useState(false);
   const [auctionListings, setAuctionListings] = useState<AuctionListing[]>([]);
   const [auctionLoading, setAuctionLoading] = useState(false);
   const [auctionSellItem, setAuctionSellItem] = useState("");
   const [auctionSellQty, setAuctionSellQty] = useState("1");
   const [auctionSellPrice, setAuctionSellPrice] = useState("");
+  const [auctionSearch, setAuctionSearch] = useState("");
+  const [auctionFilter, setAuctionFilter] = useState<"all" | "equipment" | "consumable" | "resource">("all");
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   const autoWalkPathRef = useRef<Dir[]>([]);
   const autoWalkActiveRef = useRef(false);
@@ -738,6 +746,16 @@ export default function Game() {
     } catch {}
   };
 
+  // ── Bank helpers ──────────────────────────────────────────────────────────
+  const syncBankData = (data: { bank?: InventoryItem[]; used?: number; capacity?: number; upgrades?: number; nextCost?: number | null; inventory?: InventoryItem[] }) => {
+    if (data.bank !== undefined) setBankItems(data.bank);
+    if (data.used !== undefined) setBankUsed(data.used);
+    if (data.capacity !== undefined) setBankCapacity(data.capacity);
+    if (data.upgrades !== undefined) setBankUpgradeCount(data.upgrades);
+    if ("nextCost" in data) setBankNextCost(data.nextCost ?? null);
+    if (data.inventory !== undefined) setInventory(data.inventory);
+  };
+
   // ── Bank ─────────────────────────────────────────────────────────────────
   const fetchBank = async () => {
     if (!myPlayerId) return;
@@ -745,7 +763,7 @@ export default function Game() {
     try {
       const res = await fetch(`/api/player/${myPlayerId}/bank`);
       const data = await res.json();
-      setBankItems(data.bank ?? []);
+      syncBankData(data);
     } catch {} finally { setBankLoading(false); }
   };
 
@@ -760,8 +778,7 @@ export default function Game() {
       });
       const data = await res.json();
       if (!res.ok) { notify({ title: data.error ?? "Deposit failed", variant: "destructive" }); return; }
-      setBankItems(data.bank ?? []);
-      setInventory(data.inventory ?? []);
+      syncBankData(data);
     } catch {}
   };
 
@@ -774,8 +791,22 @@ export default function Game() {
       });
       const data = await res.json();
       if (!res.ok) { notify({ title: data.error ?? "Withdraw failed", variant: "destructive" }); return; }
-      setBankItems(data.bank ?? []);
-      setInventory(data.inventory ?? []);
+      syncBankData(data);
+    } catch {}
+  };
+
+  const handleBankUpgrade = async () => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/bank/upgrade`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Upgrade failed", variant: "destructive" }); return; }
+      notify({ title: `Bank upgraded! Capacity: ${data.capacity} slots` });
+      syncBankData(data);
+      refreshGameState();
     } catch {}
   };
 
@@ -1094,88 +1125,188 @@ export default function Game() {
       )}
 
       {/* ── Bank Modal ──────────────────────────────────────────────────────── */}
-      {bankOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-y-auto">
-          <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-cyan-950/80 border-b border-cyan-800/50 backdrop-blur-sm">
-            <h2 className="font-serif text-lg text-cyan-300">Bank</h2>
-            <button onClick={() => setBankOpen(false)} className="text-muted-foreground hover:text-foreground">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-          <div className="flex-1 p-3 space-y-4 max-w-md mx-auto w-full">
-            {bankLoading ? (
-              <p className="text-center text-muted-foreground py-8">Loading…</p>
-            ) : (
-              <>
-                {/* Inventory section */}
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Your Inventory</p>
-                  {inventory.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic">Nothing to deposit.</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {inventory.map((item) => (
-                        <div key={item.itemName} className="flex items-center justify-between bg-muted/30 rounded-md px-3 py-2 border border-border/40">
-                          <div>
-                            <span className={`text-sm font-medium ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
-                            <span className="text-xs text-muted-foreground ml-2">×{item.quantity}</span>
+      {bankOpen && (() => {
+        const FILTER_TABS = [
+          { key: "all" as const, label: "All" },
+          { key: "equipment" as const, label: "Equip" },
+          { key: "consumable" as const, label: "Use" },
+          { key: "resource" as const, label: "Res" },
+        ];
+        function matchesBankFilter(item: InventoryItem) {
+          if (bankFilter === "all") return true;
+          if (bankFilter === "equipment") return item.type === "weapon" || item.type === "armor";
+          return item.type === bankFilter;
+        }
+        const filterAndSearch = (items: InventoryItem[]) =>
+          items.filter(i => matchesBankFilter(i) && i.itemName.toLowerCase().includes(bankSearch.toLowerCase()));
+        const visibleInv = filterAndSearch(inventory);
+        const visibleBank = filterAndSearch(bankItems);
+        const capPct = Math.min(100, Math.round((bankUsed / bankCapacity) * 100));
+        const capColor = capPct >= 90 ? "bg-red-500" : capPct >= 70 ? "bg-amber-500" : "bg-cyan-500";
+        return (
+          <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground">
+            {/* Header */}
+            <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-cyan-950/80 border-b border-cyan-800/50 backdrop-blur-sm shrink-0">
+              <h2 className="font-serif text-lg text-cyan-300">Bank</h2>
+              <button onClick={() => setBankOpen(false)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Search + Filters */}
+            <div className="px-3 pt-3 pb-2 space-y-2 shrink-0">
+              <Input
+                value={bankSearch}
+                onChange={e => setBankSearch(e.target.value)}
+                placeholder="Search items…"
+                className="h-8 text-sm"
+              />
+              <div className="flex gap-1">
+                {FILTER_TABS.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    onClick={() => setBankFilter(key)}
+                    className={`flex-1 py-1.5 rounded-md text-[11px] font-medium transition-colors border
+                      ${bankFilter === key
+                        ? "bg-cyan-900/40 border-cyan-600/50 text-cyan-300"
+                        : "border-border/30 text-muted-foreground/60 hover:text-foreground hover:border-border/60"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-4">
+              {bankLoading ? (
+                <p className="text-center text-muted-foreground py-8">Loading…</p>
+              ) : (
+                <>
+                  {/* Inventory → Deposit */}
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                      Inventory <span className="text-muted-foreground/50 font-normal">({inventory.length}/{30})</span>
+                    </p>
+                    {visibleInv.length === 0 ? (
+                      <p className="text-xs text-muted-foreground/50 italic">
+                        {inventory.length === 0 ? "Nothing to deposit." : "No items match."}
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {visibleInv.map((item) => (
+                          <div key={item.itemName} className="flex items-center justify-between bg-muted/30 rounded-md px-3 py-2 border border-border/40">
+                            <div>
+                              <span className={`text-sm font-medium ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
+                              <span className="text-xs text-muted-foreground ml-2">×{item.quantity}</span>
+                            </div>
+                            <Button
+                              size="sm"
+                              className="h-7 text-xs bg-cyan-900 hover:bg-cyan-800 text-cyan-100 border border-cyan-700/40"
+                              onClick={() => handleDeposit(item.itemName, 1)}
+                              disabled={bankUsed >= bankCapacity && !bankItems.some(b => b.itemName === item.itemName)}
+                            >
+                              Deposit
+                            </Button>
                           </div>
-                          <Button
-                            size="sm"
-                            className="h-7 text-xs bg-cyan-900 hover:bg-cyan-800 text-cyan-100 border border-cyan-700/40"
-                            onClick={() => handleDeposit(item.itemName, 1)}
-                          >
-                            Deposit
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {/* Bank storage section */}
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Bank Storage</p>
-                  {bankItems.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic">Bank is empty.</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {bankItems.map((item) => (
-                        <div key={item.itemName} className="flex items-center justify-between bg-cyan-950/20 rounded-md px-3 py-2 border border-cyan-800/30">
-                          <div>
-                            <span className={`text-sm font-medium ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
-                            <span className="text-xs text-muted-foreground ml-2">×{item.quantity}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bank storage → Withdraw */}
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                      Bank Storage <span className="text-muted-foreground/50 font-normal">({bankUsed}/{bankCapacity})</span>
+                    </p>
+                    {visibleBank.length === 0 ? (
+                      <p className="text-xs text-muted-foreground/50 italic">
+                        {bankItems.length === 0 ? "Bank is empty." : "No items match."}
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {visibleBank.map((item) => (
+                          <div key={item.itemName} className="flex items-center justify-between bg-cyan-950/20 rounded-md px-3 py-2 border border-cyan-800/30">
+                            <div>
+                              <span className={`text-sm font-medium ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
+                              <span className="text-xs text-muted-foreground ml-2">×{item.quantity}</span>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs border-cyan-700/40 text-cyan-400 hover:bg-cyan-950/40"
+                              onClick={() => handleWithdraw(item.itemName, 1)}
+                            >
+                              Withdraw
+                            </Button>
                           </div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs border-cyan-700/40 text-cyan-400 hover:bg-cyan-950/40"
-                            onClick={() => handleWithdraw(item.itemName, 1)}
-                          >
-                            Withdraw
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Footer: capacity + upgrade */}
+            <div className="shrink-0 border-t border-cyan-900/40 px-3 py-3 bg-cyan-950/20 space-y-2">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>Storage: <span className="text-cyan-300 font-medium">{bankUsed} / {bankCapacity}</span> slots</span>
+                {bankNextCost !== null ? (
+                  <span>Next upgrade: <span className="text-amber-400 font-medium">{bankNextCost.toLocaleString()}g</span></span>
+                ) : (
+                  <span className="text-cyan-400/60">Max level</span>
+                )}
+              </div>
+              <div className="w-full h-1.5 bg-muted/30 rounded-full overflow-hidden">
+                <div className={`h-full rounded-full transition-all ${capColor}`} style={{ width: `${capPct}%` }} />
+              </div>
+              {bankNextCost !== null && (
+                <Button
+                  size="sm"
+                  className="w-full h-9 bg-cyan-900 hover:bg-cyan-800 text-cyan-100 border border-cyan-700/40 text-xs"
+                  onClick={handleBankUpgrade}
+                  disabled={(player?.gold ?? 0) < bankNextCost}
+                >
+                  Upgrade Storage (+20% capacity) · {bankNextCost.toLocaleString()}g
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── Auction House Modal ──────────────────────────────────────────────── */}
-      {auctionOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-y-auto">
-          <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-amber-950/80 border-b border-amber-800/50 backdrop-blur-sm">
-            <h2 className="font-serif text-lg text-amber-300">Auction House</h2>
-            <button onClick={() => setAuctionOpen(false)} className="text-muted-foreground hover:text-foreground">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-          <div className="flex-1 p-3 space-y-4 max-w-md mx-auto w-full">
-            {/* Sell an item */}
-            <div className="bg-amber-950/20 border border-amber-800/30 rounded-lg p-3 space-y-2">
+      {auctionOpen && (() => {
+        const AH_FILTER_TABS = [
+          { key: "all" as const, label: "All" },
+          { key: "equipment" as const, label: "Equip" },
+          { key: "consumable" as const, label: "Use" },
+          { key: "resource" as const, label: "Res" },
+        ];
+        function matchesAuctionFilter(rarity: string, type: string) {
+          if (auctionFilter === "all") return true;
+          if (auctionFilter === "equipment") return type === "weapon" || type === "armor";
+          return type === auctionFilter;
+        }
+        const visibleListings = auctionListings.filter(l => {
+          const type = (l.itemData as InventoryItem | null)?.type ?? "";
+          const rarity = (l.itemData as InventoryItem | null)?.rarity ?? "";
+          return matchesAuctionFilter(rarity, type) &&
+            l.itemName.toLowerCase().includes(auctionSearch.toLowerCase());
+        });
+        return (
+          <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground">
+            {/* Header */}
+            <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-amber-950/80 border-b border-amber-800/50 backdrop-blur-sm shrink-0">
+              <h2 className="font-serif text-lg text-amber-300">Auction House</h2>
+              <button onClick={() => setAuctionOpen(false)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* List an Item */}
+            <div className="px-3 pt-3 pb-2 shrink-0 space-y-2 border-b border-border/40">
               <p className="text-xs font-semibold text-amber-400 uppercase tracking-wider">List an Item</p>
               <select
                 value={auctionSellItem}
@@ -1190,82 +1321,83 @@ export default function Game() {
                 ))}
               </select>
               <div className="flex gap-2">
-                <Input
-                  type="number"
-                  min={1}
-                  value={auctionSellQty}
+                <Input type="number" min={1} value={auctionSellQty}
                   onChange={e => setAuctionSellQty(e.target.value)}
-                  placeholder="Qty"
-                  className="w-20 h-8 text-sm"
-                />
-                <Input
-                  type="number"
-                  min={1}
-                  value={auctionSellPrice}
+                  placeholder="Qty" className="w-20 h-8 text-sm" />
+                <Input type="number" min={1} value={auctionSellPrice}
                   onChange={e => setAuctionSellPrice(e.target.value)}
-                  placeholder="Price (gold)"
-                  className="flex-1 h-8 text-sm"
-                />
-                <Button
-                  size="sm"
+                  placeholder="Price (gold)" className="flex-1 h-8 text-sm" />
+                <Button size="sm"
                   className="h-8 bg-amber-800 hover:bg-amber-700 text-amber-100 border border-amber-600/40 text-xs whitespace-nowrap"
-                  onClick={handleListItem}
-                  disabled={!auctionSellItem || !auctionSellPrice}
-                >
+                  onClick={handleListItem} disabled={!auctionSellItem || !auctionSellPrice}>
                   List
                 </Button>
               </div>
             </div>
 
-            {/* Listings */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">All Listings</p>
-                <button onClick={fetchAuction} className="text-xs text-amber-400 hover:text-amber-300">Refresh</button>
+            {/* Search + Filters */}
+            <div className="px-3 pt-2 pb-2 space-y-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <Input value={auctionSearch} onChange={e => setAuctionSearch(e.target.value)}
+                  placeholder="Search listings…" className="h-8 text-sm flex-1" />
+                <button onClick={fetchAuction} className="text-xs text-amber-400 hover:text-amber-300 whitespace-nowrap">Refresh</button>
               </div>
+              <div className="flex gap-1">
+                {AH_FILTER_TABS.map(({ key, label }) => (
+                  <button key={key} onClick={() => setAuctionFilter(key)}
+                    className={`flex-1 py-1.5 rounded-md text-[11px] font-medium transition-colors border
+                      ${auctionFilter === key
+                        ? "bg-amber-900/40 border-amber-600/50 text-amber-300"
+                        : "border-border/30 text-muted-foreground/60 hover:text-foreground hover:border-border/60"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Listings */}
+            <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-1.5">
               {auctionLoading ? (
                 <p className="text-center text-muted-foreground py-6">Loading…</p>
-              ) : auctionListings.length === 0 ? (
-                <p className="text-xs text-muted-foreground italic">No listings yet.</p>
+              ) : visibleListings.length === 0 ? (
+                <p className="text-xs text-muted-foreground/50 italic py-4">
+                  {auctionListings.length === 0 ? "No listings yet." : "No listings match."}
+                </p>
               ) : (
-                <div className="space-y-1.5">
-                  {auctionListings.map((listing) => {
-                    const isOwn = listing.sellerId === myPlayerId;
-                    return (
-                      <div key={listing.id} className="flex items-center justify-between bg-muted/30 rounded-md px-3 py-2 border border-border/40">
-                        <div className="min-w-0 flex-1">
-                          <span className={`text-sm font-medium ${RARITY_COLORS[listing.itemData?.rarity ?? "common"]}`}>{listing.itemName}</span>
-                          <span className="text-xs text-muted-foreground ml-2">×{listing.quantity}</span>
-                          <div className="text-xs text-muted-foreground">{listing.sellerName} · <span className="text-amber-400 font-medium">{listing.price}g</span></div>
+                visibleListings.map((listing) => {
+                  const isOwn = listing.sellerId === myPlayerId;
+                  const itemRarity = (listing.itemData as InventoryItem | null)?.rarity ?? "common";
+                  return (
+                    <div key={listing.id} className="flex items-center justify-between bg-muted/30 rounded-md px-3 py-2 border border-border/40">
+                      <div className="min-w-0 flex-1">
+                        <span className={`text-sm font-medium ${RARITY_COLORS[itemRarity]}`}>{listing.itemName}</span>
+                        <span className="text-xs text-muted-foreground ml-2">×{listing.quantity}</span>
+                        <div className="text-xs text-muted-foreground">
+                          {listing.sellerName} · <span className="text-amber-400 font-medium">{listing.price.toLocaleString()}g</span>
                         </div>
-                        {isOwn ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs border-red-700/40 text-red-400 hover:bg-red-950/30 ml-2 shrink-0"
-                            onClick={() => handleCancelListing(listing.id)}
-                          >
-                            Cancel
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            className="h-7 text-xs bg-amber-900 hover:bg-amber-800 text-amber-100 border border-amber-700/40 ml-2 shrink-0"
-                            onClick={() => handleBuyListing(listing.id)}
-                            disabled={(player?.gold ?? 0) < listing.price}
-                          >
-                            Buy
-                          </Button>
-                        )}
                       </div>
-                    );
-                  })}
-                </div>
+                      {isOwn ? (
+                        <Button size="sm" variant="outline"
+                          className="h-7 text-xs border-red-700/40 text-red-400 hover:bg-red-950/30 ml-2 shrink-0"
+                          onClick={() => handleCancelListing(listing.id)}>
+                          Cancel
+                        </Button>
+                      ) : (
+                        <Button size="sm"
+                          className="h-7 text-xs bg-amber-900 hover:bg-amber-800 text-amber-100 border border-amber-700/40 ml-2 shrink-0"
+                          onClick={() => handleBuyListing(listing.id)}
+                          disabled={(player?.gold ?? 0) < listing.price}>
+                          Buy
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Settings Modal */}
       {settingsOpen && (

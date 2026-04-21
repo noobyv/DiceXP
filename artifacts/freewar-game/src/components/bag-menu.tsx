@@ -81,7 +81,9 @@ export default function BagMenu({
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-emerald-400" />
             <span className="text-sm font-serif text-emerald-400">Bag</span>
-            <span className="text-xs text-muted-foreground/60">({inventory.length} items)</span>
+            <span className={`text-xs font-medium ${inventory.length >= 30 ? "text-red-400" : inventory.length >= 25 ? "text-amber-400" : "text-muted-foreground/60"}`}>
+              {inventory.length} / 30
+            </span>
           </div>
           <button
             onClick={onClose}

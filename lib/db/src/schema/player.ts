@@ -27,6 +27,7 @@ export const playersTable = pgTable("players", {
   inventory: json("inventory").notNull().default([]),
   quickSlots: json("quick_slots").notNull().default([null, null, null, null]),
   bank: json("bank").notNull().default([]),
+  bankUpgrades: integer("bank_upgrades").notNull().default(0),
 });
 
 export const insertPlayerSchema = createInsertSchema(playersTable).omit({
