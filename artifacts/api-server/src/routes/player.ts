@@ -161,7 +161,7 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
   const inDungeon = player.dungeonReturnX !== null;
   const isHousing = player.world === "housing";
   const HOUSING_MIN = 30;
-  const HOUSING_MAX = 42;
+  const HOUSING_MAX = 39;
   let { x, y } = player;
   const dir = body.data.direction;
   if (isHousing) {
@@ -179,30 +179,17 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
   const updates: Partial<typeof playersTable.$inferInsert> = { x, y };
 
   if (!player.enemyHp && player.world !== "housing") {
-    const [spawned] = await db
-      .select()
-      .from(spawnedEnemiesTable)
-      .where(and(eq(spawnedEnemiesTable.x, x), eq(spawnedEnemiesTable.y, y)));
-
-    if (spawned) {
-      const maxHp = spawned.level * 30;
-      updates.enemyName = spawned.name;
-      updates.enemyHp = maxHp;
-      updates.enemyMaxHp = maxHp;
-      updates.enemyLevel = spawned.level;
+    const encounter = rollEncounter(player.level, inDungeon);
+    if (encounter) {
+      updates.enemyName = encounter.name;
+      updates.enemyHp = encounter.hp;
+      updates.enemyMaxHp = encounter.maxHp;
+      updates.enemyLevel = encounter.level;
     } else {
-      const encounter = rollEncounter(player.level, inDungeon);
-      if (encounter) {
-        updates.enemyName = encounter.name;
-        updates.enemyHp = encounter.hp;
-        updates.enemyMaxHp = encounter.maxHp;
-        updates.enemyLevel = encounter.level;
-      } else {
-        updates.enemyName = null;
-        updates.enemyHp = null;
-        updates.enemyMaxHp = null;
-        updates.enemyLevel = null;
-      }
+      updates.enemyName = null;
+      updates.enemyHp = null;
+      updates.enemyMaxHp = null;
+      updates.enemyLevel = null;
     }
   }
 

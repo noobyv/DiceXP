@@ -168,7 +168,7 @@ export default function Game() {
           setWorldState(data);
           if (prevWildernessVersion.current > 0 && data.wildernessVersion > prevWildernessVersion.current) {
             refreshGameState();
-            notify({ title: "The wilderness collapsed!", description: "You've been returned to housing." });
+            notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
           }
           prevWildernessVersion.current = data.wildernessVersion;
         }
@@ -614,7 +614,7 @@ export default function Game() {
               <span className="text-[9px] font-bold text-red-400 bg-red-950/50 border border-red-700/40 px-1 py-0.5 rounded shrink-0">DUNGEON</span>
             )}
             {inHousing && (
-              <span className="text-[9px] font-bold text-blue-400 bg-blue-950/50 border border-blue-700/40 px-1 py-0.5 rounded shrink-0">SAFE ZONE</span>
+              <span className="text-[9px] font-bold text-blue-400 bg-blue-950/50 border border-blue-700/40 px-1 py-0.5 rounded shrink-0">TOWN</span>
             )}
           </div>
           <div className="flex items-center gap-2.5 text-xs shrink-0">
@@ -665,7 +665,7 @@ export default function Game() {
           )}
           {inHousing && (
             <span className="text-xs text-blue-400 flex items-center gap-1">
-              <Home className="w-3 h-3" /> Housing
+              <Home className="w-3 h-3" /> Town
             </span>
           )}
         </div>
@@ -675,7 +675,7 @@ export default function Game() {
           <CardHeader className={`py-2 px-3 border-b ${inHousing ? "bg-blue-950/30 border-blue-900/40" : inDungeon ? "bg-red-950/30 border-red-900/40" : "bg-muted/30 border-border"}`}>
             <CardTitle className="text-xs font-medium flex justify-between items-center">
               <span className={inHousing ? "text-blue-400 font-serif" : inDungeon ? "text-red-400 font-serif" : ""}>
-                {inHousing ? "🏠 Housing" : inDungeon ? "⚔ Dungeon Level" : "World Map"}
+                {inHousing ? "🏠 Town" : inDungeon ? "⚔ Dungeon Level" : "World Map"}
               </span>
               <span className="font-mono text-muted-foreground">[{player.x}, {inDungeon ? player.y - DUNGEON_OFFSET : player.y}]</span>
             </CardTitle>
@@ -725,9 +725,9 @@ export default function Game() {
         </Card>
 
         {/* Dice + Potion + World action row */}
-        {!encounter?.hasEnemy && (
-          <div className="space-y-2">
-            <div className="flex gap-2">
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            {!encounter?.hasEnemy && (
               <Button
                 variant="outline"
                 className="h-14 w-14 shrink-0 p-0 flex-col gap-0.5 relative"
@@ -740,56 +740,56 @@ export default function Game() {
                   {player.potions}
                 </span>
               </Button>
-              <Button
-                variant={stepsLeft > 0 ? "outline" : isCooldown ? "outline" : "secondary"}
-                className={`h-14 flex-1 text-sm gap-2 ${isRolling ? "animate-pulse" : ""} ${isCooldown ? "border-orange-600/60 text-orange-400" : ""}`}
-                onClick={handleRollDice}
-                disabled={isRolling || stepsLeft > 0 || isCooldown}
-              >
-                <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : isCooldown ? "animate-pulse text-orange-400" : ""}`} />
-                {isRolling
-                  ? (diceValue ? `${DICE_FACES[diceValue]} rolling...` : "rolling...")
-                  : stepsLeft > 0
-                  ? `${DICE_FACES[diceValue ?? 1]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
-                  : isCooldown
-                  ? "Cooling down..."
-                  : "Roll Dice to Move"}
-              </Button>
-            </div>
-
-            {/* Return Home / Enter Wilderness */}
-            {!inHousing && !inDungeon && (
-              returnHomeCountdown !== null ? (
-                <div className="flex gap-2">
-                  <div className="flex-1 h-11 flex items-center justify-center bg-orange-950/30 border border-orange-700/40 rounded-md text-sm text-orange-300 font-mono">
-                    Returning home in {returnHomeCountdown}s...
-                  </div>
-                  <Button variant="outline" className="h-11 px-4 text-xs border-orange-700/40 text-orange-400" onClick={handleCancelReturnHome}>
-                    Cancel
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  variant="outline"
-                  className="w-full h-11 border-blue-700/40 text-blue-400 hover:bg-blue-950/20 text-sm"
-                  onClick={handleReturnHome}
-                >
-                  <Home className="w-4 h-4 mr-2" />
-                  Return Home (10s)
-                </Button>
-              )
             )}
-            {inHousing && (
-              <Button
-                className="w-full h-11 bg-amber-800/80 hover:bg-amber-700/80 text-amber-100 border border-amber-600/40 text-sm"
-                onClick={handleEnterWilderness}
-              >
-                <Swords className="w-4 h-4 mr-2" />
-                Enter Wilderness
-              </Button>
-            )}
+            <Button
+              variant={stepsLeft > 0 ? "outline" : isCooldown ? "outline" : "secondary"}
+              className={`h-14 flex-1 text-sm gap-2 ${isRolling ? "animate-pulse" : ""} ${isCooldown ? "border-orange-600/60 text-orange-400" : ""}`}
+              onClick={handleRollDice}
+              disabled={isRolling || stepsLeft > 0 || isCooldown}
+            >
+              <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : isCooldown ? "animate-pulse text-orange-400" : ""}`} />
+              {isRolling
+                ? (diceValue ? `${DICE_FACES[diceValue]} rolling...` : "rolling...")
+                : stepsLeft > 0
+                ? `${DICE_FACES[diceValue ?? 1]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
+                : isCooldown
+                ? "Cooling down..."
+                : "Roll Dice to Move"}
+            </Button>
           </div>
-        )}
+
+          {/* Return Home / Enter Wilderness */}
+          {!encounter?.hasEnemy && !inHousing && !inDungeon && (
+            returnHomeCountdown !== null ? (
+              <div className="flex gap-2">
+                <div className="flex-1 h-11 flex items-center justify-center bg-orange-950/30 border border-orange-700/40 rounded-md text-sm text-orange-300 font-mono">
+                  Returning home in {returnHomeCountdown}s...
+                </div>
+                <Button variant="outline" className="h-11 px-4 text-xs border-orange-700/40 text-orange-400" onClick={handleCancelReturnHome}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                className="w-full h-11 border-blue-700/40 text-blue-400 hover:bg-blue-950/20 text-sm"
+                onClick={handleReturnHome}
+              >
+                <Home className="w-4 h-4 mr-2" />
+                Return Home (10s)
+              </Button>
+            )
+          )}
+          {!encounter?.hasEnemy && inHousing && (
+            <Button
+              className="w-full h-11 bg-amber-800/80 hover:bg-amber-700/80 text-amber-100 border border-amber-600/40 text-sm"
+              onClick={handleEnterWilderness}
+            >
+              <Swords className="w-4 h-4 mr-2" />
+              Enter Wilderness
+            </Button>
+          )}
+        </div>
 
         {/* Monster Combat Panel */}
         {encounter?.hasEnemy && encounter.enemy && (

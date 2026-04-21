@@ -161,7 +161,7 @@ router.post("/combat/attack-player", async (req, res): Promise<void> => {
   }
 
   if (attacker.world === "housing" || target.world === "housing") {
-    res.status(400).json({ error: "PvP is disabled in the Housing world" });
+    res.status(400).json({ error: "PvP is disabled in Town" });
     return;
   }
 
