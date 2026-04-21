@@ -950,8 +950,8 @@ export default function Game() {
             disabled={isRolling || stepsLeft > 0 || isCooldown}
           >
             <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : isCooldown ? "animate-pulse text-orange-400" : ""}`} />
-            <span className="text-[10px] text-muted-foreground leading-none">
-              {isRolling ? "…" : isCooldown ? "Wait" : stepsLeft > 0 ? (DICE_FACES[diceValue ?? 1] ?? "🎲") : "Roll"}
+            <span className="text-sm font-bold leading-none tabular-nums">
+              {diceValue ?? "–"}
             </span>
           </Button>
         </div>
