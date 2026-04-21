@@ -92,6 +92,7 @@ export default function Game() {
   const [isRolling, setIsRolling] = useState(false);
   const [isCooldown, setIsCooldown] = useState(false);
   const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [worldOverride, setWorldOverride] = useState<string | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>("players");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsDisabled, setNotificationsDisabled] = useState(
@@ -191,11 +192,16 @@ export default function Game() {
   }, [worldState]);
 
   useEffect(() => {
+    if (worldOverride !== null) setWorldOverride(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player]);
+
+  useEffect(() => {
     if (returnHomeCountdown === null) return;
     if (returnHomeCountdown <= 0) {
       if (myPlayerId) {
         fetch(`/api/player/${myPlayerId}/return-home`, { method: "POST" })
-          .then(() => { refreshGameState(); setReturnHomeCountdown(null); })
+          .then(() => { setWorldOverride("housing"); refreshGameState(); setReturnHomeCountdown(null); })
           .catch(() => setReturnHomeCountdown(null));
       }
       return;
@@ -384,13 +390,17 @@ export default function Game() {
 
   const handleEnterWilderness = async () => {
     if (!myPlayerId) return;
+    setWorldOverride("wilderness");
     try {
       const res = await fetch(`/api/player/${myPlayerId}/enter-wilderness`, { method: "POST" });
       if (res.ok) {
         refreshGameState();
         notify({ title: "Entering Wilderness", description: "Watch out — it's dangerous!" });
+      } else {
+        setWorldOverride(null);
       }
     } catch {
+      setWorldOverride(null);
       notify({ title: "Network error", variant: "destructive" });
     }
   };
@@ -468,7 +478,8 @@ export default function Game() {
     );
   }
 
-  const playerWorld = (player as unknown as { world: string }).world ?? "wilderness";
+  const serverWorld = (player as unknown as { world: string }).world ?? "wilderness";
+  const playerWorld = worldOverride ?? serverWorld;
   const inHousing = playerWorld === "housing";
   const inDungeon = player.dungeonReturnX !== null;
   const MAP_SIZE = 7;
