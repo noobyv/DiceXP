@@ -530,11 +530,16 @@ export default function Game() {
   const fmtTime = (secs: number) =>
     `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 
+  const TOWN_MIN = 30;
+  const gridSize = inHousing ? 10 : MAP_SIZE;
+  const gridStartX = inHousing ? TOWN_MIN : player.x - HALF_MAP;
+  const gridStartY = inHousing ? TOWN_MIN : player.y - HALF_MAP;
+
   const grid = [];
-  for (let row = 0; row < MAP_SIZE; row++) {
-    for (let col = 0; col < MAP_SIZE; col++) {
-      const worldX = player.x - HALF_MAP + col;
-      const worldY = player.y - HALF_MAP + row;
+  for (let row = 0; row < gridSize; row++) {
+    for (let col = 0; col < gridSize; col++) {
+      const worldX = gridStartX + col;
+      const worldY = gridStartY + row;
       const isMe = worldX === player.x && worldY === player.y;
       const playersHere = otherPlayers.filter((p) => p.x === worldX && p.y === worldY);
       const hasEnemyHere = !inHousing && (spawnedEnemies ?? []).some((e) => e.x === worldX && e.y === worldY);
@@ -714,7 +719,7 @@ export default function Game() {
             {canMoveNow && (
               <p className="text-[10px] text-muted-foreground text-center mb-1.5">Tap a tile to move</p>
             )}
-            <div className="grid grid-cols-7 gap-0.5 w-full">
+            <div className={`grid ${inHousing ? "grid-cols-10" : "grid-cols-7"} gap-0.5 w-full`}>
               {grid}
             </div>
           </CardContent>
