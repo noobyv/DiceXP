@@ -236,17 +236,18 @@ export default function Game() {
   // Called by the overlay's onAnimationEnd. Advances the phase state machine.
   const handleOverlayAnimationEnd = useCallback(() => {
     if (stormPhase === 'fading-out') {
-      // Screen is now fully black — safe to switch world, then start fade-in
-      refreshGameState();
-      setWorldOverride("housing");
+      // Screen is now fully black — stormPhase switch to 'fading-in' unblocks inHousing,
+      // which will now read the real serverWorld (housing) and show Town under the overlay
+      console.debug('[storm] fade-out done → switching to fading-in');
       setStormPhase('fading-in');
     } else if (stormPhase === 'fading-in') {
       // Fade-in complete — remove overlay and notify
+      console.debug('[storm] fade-in done → idle');
       setStormPhase('idle');
       isTransitioningRef.current = false;
       notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
     }
-  }, [stormPhase, refreshGameState, notify]);
+  }, [stormPhase, notify]);
 
   const fetchWorldState = useCallback(async () => {
     if (!enabled) return;
@@ -748,7 +749,9 @@ export default function Game() {
   }
 
   const serverWorld = (player as unknown as { world: string }).world ?? "wilderness";
-  const playerWorld = worldOverride ?? serverWorld;
+  // During fade-out the screen hasn't gone black yet — block inHousing from becoming
+  // true so the Town UI doesn't render underneath the (still-visible) wilderness
+  const playerWorld = stormPhase === 'fading-out' ? 'wilderness' : (worldOverride ?? serverWorld);
   const inHousing = playerWorld === "housing";
   const inDungeon = player.dungeonReturnX !== null;
   const MAP_SIZE = 7;
@@ -847,16 +850,20 @@ export default function Game() {
   return (
     <div className="min-h-[100dvh] flex flex-col max-w-md mx-auto bg-background text-foreground border-x border-border">
 
-      {/* Storm transition overlay — keyframe animation drives the sequence via onAnimationEnd */}
+      {/* Storm transition overlay — inline style animation so it's never dropped by CSS tooling */}
       {stormPhase !== 'idle' && (
         <div
+          style={{
+            // Inline style bypasses Tailwind class scanning — animation always applies
+            animation: stormPhase === 'fading-out'
+              ? 'fadeToBlack 0.7s ease forwards'
+              : 'fadeFromBlack 0.7s ease forwards',
+          }}
           onAnimationEnd={(e) => {
-            // Only handle the overlay div's own animation, not children
+            // Guard: only fire for this div's own animation, not bubbling children
             if (e.target === e.currentTarget) handleOverlayAnimationEnd();
           }}
-          className={`fixed inset-0 z-[9998] flex flex-col gap-3 items-center justify-center pointer-events-auto bg-black ${
-            stormPhase === 'fading-out' ? 'animate-fade-to-black' : 'animate-fade-from-black'
-          }`}
+          className="fixed inset-0 z-[9998] flex flex-col gap-3 items-center justify-center pointer-events-auto bg-black"
         >
           {stormPhase === 'fading-out' && (
             <p className="text-white/70 text-base font-serif tracking-widest select-none">
