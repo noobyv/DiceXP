@@ -532,9 +532,11 @@ export default function Game() {
         return;
       }
 
-      // Multi-step: find BFS path within stepsLeft budget
-      const path = bfsDirections(player.x, player.y, worldX, worldY, stepsLeft);
-      if (!path || path.length === 0) return;
+      // Multi-step: find full path (up to 200 tiles), then slice to stepsLeft budget
+      const fullPath = bfsDirections(player.x, player.y, worldX, worldY, 200);
+      if (!fullPath || fullPath.length === 0) return;
+      const path = fullPath.slice(0, stepsLeft);
+      if (path.length === 0) return;
 
       // Store remaining directions (tail), kick off first step immediately
       autoWalkPathRef.current = path.slice(1);
