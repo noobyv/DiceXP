@@ -350,6 +350,18 @@ export default function Game() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
 
+  // Safety net: if onAnimationEnd fails to fire (e.g. CSS animation cancelled by browser),
+  // force-reset stormPhase to idle after 2 seconds. Normal transitions complete in ~1.4s.
+  useEffect(() => {
+    if (stormPhase === 'idle') return;
+    const timer = setTimeout(() => {
+      setStormPhase('idle');
+      isTransitioningRef.current = false;
+      setWorldOverride(null);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [stormPhase]);
+
   // Update cooldown circle progress every 250ms from server-tracked nextPotionChargeAt
   useEffect(() => {
     const tick = () => {
@@ -907,8 +919,11 @@ export default function Game() {
       {/* Storm transition overlay — inline style animation so it's never dropped by CSS tooling */}
       {stormPhase !== 'idle' && (
         <div
+          key={stormPhase}
           style={{
-            // Inline style bypasses Tailwind class scanning — animation always applies
+            // Each stormPhase gets a fresh DOM node (key changes) so the browser
+            // always starts the animation from scratch with no fill-mode contamination
+            // from the previous phase. Inline style bypasses Tailwind class scanning.
             animation: stormPhase === 'fading-out'
               ? 'fadeToBlack 0.7s ease forwards'
               : 'fadeFromBlack 0.7s ease forwards',
