@@ -1082,7 +1082,7 @@ export default function Game() {
           <CardHeader className={`py-2 px-3 border-b ${inHousing ? "bg-blue-950/30 border-blue-900/40" : inDungeon ? "bg-red-950/30 border-red-900/40" : "bg-muted/30 border-border"}`}>
             <CardTitle className="text-xs font-medium flex justify-between items-center">
               <span className={inHousing ? "text-blue-400 font-serif" : inDungeon ? "text-red-400 font-serif" : ""}>
-                {inDungeon ? "⚔ Dungeon Level" : "World Map"}
+                {inHousing ? "Nexus" : inDungeon ? "⚔ Dungeon Level" : "World Map"}
               </span>
               <span className="font-mono text-muted-foreground">[{player.x}, {inDungeon ? player.y - DUNGEON_OFFSET : player.y}]</span>
             </CardTitle>
