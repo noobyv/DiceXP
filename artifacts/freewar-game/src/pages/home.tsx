@@ -415,22 +415,27 @@ export default function Game() {
     setReturnHomeCountdown(null);
   };
 
+  const handleRespawnRef = useRef(handleRespawn);
+  handleRespawnRef.current = handleRespawn;
+
   useEffect(() => {
     if (!myPlayerId) return;
     const AFK_MS = 5 * 60 * 1000;
+    lastActivityRef.current = Date.now(); // reset timer fresh on login
     const onActivity = () => { lastActivityRef.current = Date.now(); };
     document.addEventListener("pointerdown", onActivity);
     const interval = setInterval(() => {
-      if (Date.now() - lastActivityRef.current >= AFK_MS) {
+      const idle = Date.now() - lastActivityRef.current;
+      if (idle >= AFK_MS) {
+        console.log("Player logged out due to inactivity");
         notify({ title: "Logged out", description: "You were inactive for 5 minutes." });
-        handleRespawn();
+        handleRespawnRef.current();
       }
     }, 30_000);
     return () => {
       document.removeEventListener("pointerdown", onActivity);
       clearInterval(interval);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myPlayerId]);
 
   if (myPlayerId !== null && isPlayerLoading) {

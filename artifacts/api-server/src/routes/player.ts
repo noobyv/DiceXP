@@ -120,6 +120,8 @@ router.post("/player/create", async (req, res): Promise<void> => {
     return;
   }
   const role = parsed.data.adminCode === ADMIN_CODE ? "moderator" : "player";
+  const spawnX = 33 + Math.floor(Math.random() * 4); // 33-36 (centre of 30-39 town)
+  const spawnY = 33 + Math.floor(Math.random() * 4);
   const [player] = await db
     .insert(playersTable)
     .values({
@@ -127,12 +129,13 @@ router.post("/player/create", async (req, res): Promise<void> => {
       hp: 100,
       maxHp: 100,
       gold: 0,
-      x: 5,
-      y: 5,
+      x: spawnX,
+      y: spawnY,
       potions: 3,
       level: 1,
       xp: 0,
       role,
+      world: "housing",
     })
     .returning();
   res.status(201).json(getPlayerFromRow(player));
