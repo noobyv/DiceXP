@@ -165,6 +165,10 @@ export default function Game() {
   const scheduleNextAutoStep = useRef<(() => void) | null>(null);
   const prevWildernessVersion = useRef(0);
   const [stormPhase, setStormPhase] = useState<'idle' | 'fading-out' | 'fading-in'>('idle');
+  // Keeps current serverWorld accessible inside async callbacks without needing it in deps
+  const serverWorldRef = useRef<string>('wilderness');
+  // Tracks previous serverWorld to detect player-query-first race condition
+  const prevServerWorldRef = useRef<string>('wilderness');
 
   const playerId = myPlayerId ?? 0;
   const enabled = myPlayerId !== null;
@@ -257,7 +261,11 @@ export default function Game() {
       const data: WorldState = await res.json();
       setWorldState(data);
       if (prevWildernessVersion.current > 0 && data.wildernessVersion > prevWildernessVersion.current) {
-        triggerStormTransition();
+        // Only trigger for players who are actually in the wilderness at collapse time.
+        // Town players should never see the storm transition.
+        if (serverWorldRef.current === 'wilderness') {
+          triggerStormTransition();
+        }
       }
       prevWildernessVersion.current = data.wildernessVersion;
     } catch {
@@ -313,6 +321,25 @@ export default function Game() {
     const timer = setTimeout(() => setReturnHomeCountdown((c) => (c ?? 1) - 1), 1000);
     return () => clearTimeout(timer);
   }, [returnHomeCountdown, myPlayerId]);
+
+  // Race-condition guard: the player query (5s interval) can update serverWorld to 'housing'
+  // BEFORE fetchWorldState detects the wildernessVersion bump. When that happens, stormPhase
+  // is still 'idle' and the Town UI flashes. Detect the transition here and trigger immediately.
+  useEffect(() => {
+    const prev = prevServerWorldRef.current;
+    prevServerWorldRef.current = serverWorldRef.current;
+    if (
+      prev === 'wilderness' &&
+      serverWorldRef.current === 'housing' &&
+      returnHomeCountdown === null && // not a manual return-home
+      !isTransitioningRef.current     // not already transitioning
+    ) {
+      triggerStormTransition();
+    }
+  // serverWorldRef.current is updated in the render body — this effect is driven by
+  // the player query update, so we depend on `player` as the trigger.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player]);
 
   const handleCreatePlayer = (e: React.FormEvent) => {
     e.preventDefault();
@@ -755,6 +782,8 @@ export default function Game() {
   }
 
   const serverWorld = (player as unknown as { world: string }).world ?? "wilderness";
+  // Keep ref in sync so async callbacks (fetchWorldState) always see the current world
+  serverWorldRef.current = serverWorld;
   // During fade-out the screen hasn't gone black yet — block inHousing from becoming
   // true so the Town UI doesn't render underneath the (still-visible) wilderness
   const playerWorld = stormPhase === 'fading-out' ? 'wilderness' : (worldOverride ?? serverWorld);

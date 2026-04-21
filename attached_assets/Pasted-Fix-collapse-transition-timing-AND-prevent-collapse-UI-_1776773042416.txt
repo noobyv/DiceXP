@@ -1,0 +1,125 @@
+Fix collapse transition timing AND prevent collapse UI from appearing in Town.
+
+IMPORTANT:
+
+* Do NOT rewrite everything
+* Fix ONLY timing, state order, and UI conditions
+* This is a CLIENT-SIDE issue
+
+---
+
+## PROBLEM
+
+1. Timing Issue:
+
+* When timer reaches 00:00:
+
+  * Town UI appears briefly (~0.4s)
+  * THEN fade happens
+
+2. UI Leak Issue:
+
+* "Wilderness collapses" screen appears even when player is in Town
+
+---
+
+## ROOT CAUSE
+
+* World is switched to "town" BEFORE fade transition
+* Collapse state is not tied to player world
+* UI renders collapse globally without checking location
+
+---
+
+## EXPECTED FLOW (STRICT ORDER)
+
+1. Timer reaches 0
+2. START collapse state (still in wilderness)
+3. START fade-out overlay
+4. WAIT for animation (~700ms)
+5. THEN switch to Town
+6. Fade-in
+
+---
+
+## REQUIRED FIX
+
+1. Add Transition State:
+
+* Add:
+  isCollapsing = true
+
+---
+
+2. Delay World Switch:
+
+* DO NOT switch world immediately
+
+Correct flow:
+
+if (timer <= 0 && !isCollapsing && currentWorld === "wilderness") {
+setIsCollapsing(true)
+startFadeOut()
+
+setTimeout(() => {
+setWorld("town")
+setIsCollapsing(false)
+startFadeIn()
+}, 700)
+}
+
+---
+
+3. RENDERING FIX (VERY IMPORTANT)
+
+* While collapsing:
+
+  * KEEP rendering Wilderness UI
+
+Example:
+
+if (currentWorld === "wilderness" || isCollapsing) {
+renderWildernessUI()
+}
+
+---
+
+4. PREVENT EARLY TOWN RENDER
+
+* NEVER render Town while isCollapsing == true
+
+---
+
+5. COLLAPSE UI VISIBILITY (NEW FIX)
+
+* Collapse screen must ONLY show if:
+  currentWorld === "wilderness"
+
+* Add strict condition:
+
+if (currentWorld === "wilderness" && isCollapsing) {
+showCollapseOverlay()
+}
+
+* If player is in Town:
+
+  * NEVER show collapse UI
+  * EVEN if wilderness is collapsing in background
+
+---
+
+6. OVERLAY
+
+* Fade overlay must be:
+
+  * global (not inside world UI)
+  * independent from Town/Wilderness components
+
+---
+
+OUTPUT:
+
+* Show updated state logic
+* Show corrected render conditions
+* Explain why Town appeared early before
+* Explain why collapse UI leaked into Town
