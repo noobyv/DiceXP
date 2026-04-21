@@ -59,7 +59,7 @@ export async function initWorld() {
     } catch (err) {
       console.error("Wilderness reset error:", err);
     }
-  }, 5_000);
+  }, 1_000);
 }
 
 const router: IRouter = Router();

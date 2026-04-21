@@ -273,19 +273,25 @@ export default function Game() {
     return () => clearInterval(interval);
   }, [enabled, fetchWorldState]);
 
-  // Countdown display — updates every second from the server expiry timestamp
+  // Countdown display — recalculates from real timestamp every 250ms (≤250ms drift)
   useEffect(() => {
     if (!worldState) return;
-    const interval = setInterval(() => {
-      const secs = Math.max(0, Math.ceil((worldState.wildernessExpiresAt - Date.now()) / 1000));
-      setWildernessSecsLeft(secs);
-    }, 1000);
+    const tick = () => {
+      const remaining = worldState.wildernessExpiresAt - Date.now();
+      setWildernessSecsLeft(Math.max(0, Math.ceil(remaining / 1000)));
+    };
+    tick(); // run immediately so display is correct as soon as worldState arrives
+    const interval = setInterval(tick, 250);
     return () => clearInterval(interval);
   }, [worldState]);
 
-  // When the local countdown hits 0, immediately check server instead of waiting up to 3s
+  // When countdown hits 0: poll immediately then retry every 500ms until server confirms.
+  // The retry interval self-clears when worldState updates (wildernessSecsLeft resets to 60).
   useEffect(() => {
-    if (wildernessSecsLeft === 0 && enabled) fetchWorldState();
+    if (wildernessSecsLeft !== 0 || !enabled) return;
+    fetchWorldState(); // immediate
+    const retry = setInterval(fetchWorldState, 500);
+    return () => clearInterval(retry);
   }, [wildernessSecsLeft, enabled, fetchWorldState]);
 
   useEffect(() => {
