@@ -67,10 +67,13 @@ const DIR_MOVES: { dx: number; dy: number; dir: Dir }[] = [
 function bfsDirections(
   startX: number, startY: number,
   endX: number, endY: number,
-  maxSteps: number
+  maxSteps: number,
+  bounds?: { min: number; max: number }
 ): Dir[] | null {
   const manhattan = Math.abs(endX - startX) + Math.abs(endY - startY);
-  if (manhattan === 0 || manhattan > maxSteps) return null;
+  if (manhattan === 0) return null;
+  // Reject if target is outside the bounded map
+  if (bounds && (endX < bounds.min || endX > bounds.max || endY < bounds.min || endY > bounds.max)) return null;
   type Node = { x: number; y: number; dirs: Dir[] };
   const queue: Node[] = [{ x: startX, y: startY, dirs: [] }];
   const visited = new Set<string>([`${startX},${startY}`]);
@@ -79,10 +82,14 @@ function bfsDirections(
     if (x === endX && y === endY) return dirs;
     if (dirs.length >= maxSteps) continue;
     for (const { dx, dy, dir } of DIR_MOVES) {
-      const key = `${x + dx},${y + dy}`;
+      const nx = x + dx;
+      const ny = y + dy;
+      // Skip cells outside map bounds
+      if (bounds && (nx < bounds.min || nx > bounds.max || ny < bounds.min || ny > bounds.max)) continue;
+      const key = `${nx},${ny}`;
       if (!visited.has(key)) {
         visited.add(key);
-        queue.push({ x: x + dx, y: y + dy, dirs: [...dirs, dir] });
+        queue.push({ x: nx, y: ny, dirs: [...dirs, dir] });
       }
     }
   }
@@ -136,6 +143,8 @@ interface WorldState {
   wildernessVersion: number;
   wildernessSize: number;
   wildernessPlayers: number;
+  wildernessMin: number;
+  wildernessMax: number;
 }
 
 const POTION_MAX_CHARGES = 3;
@@ -514,8 +523,9 @@ export default function Game() {
   }, []);
 
   const handleTileClick = useCallback(
-    (worldX: number, worldY: number) => {
+    (worldX: number, worldY: number, isOutOfBounds: boolean) => {
       if (!player || moveMutation.isPending) return;
+      if (isOutOfBounds) return; // never move into void
       const isMod = playerRoleRef.current === "moderator";
       if (!isMod && stepsLeft <= 0) return;
       const dx = worldX - player.x;
@@ -532,8 +542,13 @@ export default function Game() {
         return;
       }
 
-      // Multi-step: find full path (up to 200 tiles), then slice to stepsLeft budget
-      const fullPath = bfsDirections(player.x, player.y, worldX, worldY, 200);
+      // Multi-step: find full bounded path, then slice to stepsLeft budget
+      const playerInHousing = (player as unknown as { world: string }).world === "housing";
+      const playerInDungeon = player.dungeonReturnX !== null;
+      const wildBounds = (!playerInHousing && !playerInDungeon && worldState)
+        ? { min: worldState.wildernessMin, max: worldState.wildernessMax }
+        : undefined;
+      const fullPath = bfsDirections(player.x, player.y, worldX, worldY, 200, wildBounds);
       if (!fullPath || fullPath.length === 0) return;
       const path = fullPath.slice(0, stepsLeft);
       if (path.length === 0) return;
@@ -544,7 +559,7 @@ export default function Game() {
       setIsAutoWalking(true);
       handleMove(path[0], path.length > 1);
     },
-    [player, stepsLeft, moveMutation.isPending, handleMove]
+    [player, stepsLeft, moveMutation.isPending, handleMove, worldState]
   );
 
   const handleAttackMonster = () => {
@@ -1029,6 +1044,10 @@ export default function Game() {
     ? Math.min(1, 1 - (wildernessSecsLeft / 30))
     : 0;
 
+  // Wilderness map bounds from server world-state
+  const wildMin = worldState?.wildernessMin ?? 0;
+  const wildMax = worldState?.wildernessMax ?? 20;
+
   const TOWN_MIN = 30;
   const gridSize = inHousing ? 10 : MAP_SIZE;
   const gridStartX = inHousing ? TOWN_MIN : player.x - HALF_MAP;
@@ -1040,11 +1059,18 @@ export default function Game() {
       const worldX = gridStartX + col;
       const worldY = gridStartY + row;
       const isMe = worldX === player.x && worldY === player.y;
-      const playersHere = otherPlayers.filter((p) => p.x === worldX && p.y === worldY);
-      const hasEnemyHere = !inHousing && (spawnedEnemies ?? []).some((e) => e.x === worldX && e.y === worldY);
+
+      // Out-of-bounds: wilderness only (housing and dungeon have their own fixed grids)
+      const isOutOfBounds = !inHousing && !inDungeon &&
+        (worldX < wildMin || worldX > wildMax || worldY < wildMin || worldY > wildMax);
+
+      const playersHere = isOutOfBounds ? [] : otherPlayers.filter((p) => p.x === worldX && p.y === worldY);
+      const hasEnemyHere = !isOutOfBounds && !inHousing && (spawnedEnemies ?? []).some((e) => e.x === worldX && e.y === worldY);
 
       let bgColor: string;
-      if (inHousing) {
+      if (isOutOfBounds) {
+        bgColor = "bg-black/80";
+      } else if (inHousing) {
         bgColor = HOUSING_TILE_BG;
       } else if (inDungeon) {
         bgColor = DUNGEON_TILE_BG;
@@ -1058,15 +1084,15 @@ export default function Game() {
         }
       }
 
-      const clickable = canMoveNow && !isMe;
+      const clickable = !isOutOfBounds && canMoveNow && !isMe;
       const isBankHere = inHousing && worldX === BANK_TILE.x && worldY === BANK_TILE.y;
       const isAuctionHere = inHousing && worldX === AUCTION_TILE.x && worldY === AUCTION_TILE.y;
 
       grid.push(
         <div
           key={`${worldX},${worldY}`}
-          onClick={() => handleTileClick(worldX, worldY)}
-          className={`aspect-square flex items-center justify-center border border-border/30 relative ${bgColor} ${isMe ? (inHousing ? "ring-2 ring-blue-400 z-10" : "ring-2 ring-primary z-10") : ""} ${clickable ? "cursor-pointer hover:brightness-125 active:brightness-150 transition-all" : "cursor-default"} ${isBankHere ? "ring-1 ring-cyan-500/60" : ""} ${isAuctionHere ? "ring-1 ring-amber-500/60" : ""}`}
+          onClick={() => handleTileClick(worldX, worldY, isOutOfBounds)}
+          className={`aspect-square flex items-center justify-center border ${isOutOfBounds ? "border-black/40 cursor-not-allowed" : "border-border/30"} relative ${bgColor} ${isMe ? (inHousing ? "ring-2 ring-blue-400 z-10" : "ring-2 ring-primary z-10") : ""} ${clickable ? "cursor-pointer hover:brightness-125 active:brightness-150 transition-all" : isOutOfBounds ? "" : "cursor-default"} ${isBankHere ? "ring-1 ring-cyan-500/60" : ""} ${isAuctionHere ? "ring-1 ring-amber-500/60" : ""}`}
         >
           {isMe && <Shield className={`w-4 h-4 ${inHousing ? "text-blue-400 fill-blue-400" : "text-primary fill-primary"}`} />}
           {!isMe && isBankHere && (

@@ -4,6 +4,20 @@ import { db, pool, spawnedEnemiesTable } from "@workspace/db";
 let wildernessExpiresAt = Date.now() + 60_000;
 let wildernessVersion = 1;
 
+// ── Wilderness map sizing ─────────────────────────────────────────────────────
+// totalFields = 60 + onlinePlayers → dim = ceil(sqrt(totalFields))
+// Bounds: x/y in [0, wildernessMapSize - 1]
+let wildernessMapSize = Math.ceil(Math.sqrt(60)); // default: 8 (8×8 = 64 tiles)
+
+function computeWildernessSize(players: number): number {
+  return Math.ceil(Math.sqrt(60 + players));
+}
+
+export function getWildernessBounds(): { min: number; max: number } {
+  return { min: 0, max: wildernessMapSize - 1 };
+}
+
+// ── Monster list ─────────────────────────────────────────────────────────────
 const WILD_MONSTERS = [
   { name: "Forest Wolf", level: 1 },
   { name: "Bandit", level: 2 },
@@ -16,12 +30,14 @@ const WILD_MONSTERS = [
 ];
 
 async function spawnWildernessMonsters() {
+  const { max } = getWildernessBounds();
+  const dim = max + 1;
   const count = 5 + Math.floor(Math.random() * 5);
   for (let i = 0; i < count; i++) {
     const m = WILD_MONSTERS[Math.floor(Math.random() * WILD_MONSTERS.length)];
     await db.insert(spawnedEnemiesTable).values({
-      x: Math.floor(Math.random() * 20),
-      y: Math.floor(Math.random() * 20),
+      x: Math.floor(Math.random() * dim),
+      y: Math.floor(Math.random() * dim),
       name: m.name,
       level: m.level,
     });
@@ -33,6 +49,13 @@ async function resetWilderness() {
   // immediately sees a future expiry and cannot re-enter while DB work is in progress.
   wildernessExpiresAt = Date.now() + 60_000;
   wildernessVersion++;
+
+  // Recalculate map size based on current player count before resetting
+  const countResult = await pool.query(
+    "SELECT COUNT(*) as count FROM players WHERE world = 'wilderness'"
+  );
+  wildernessMapSize = computeWildernessSize(parseInt(countResult.rows[0].count, 10));
+
   await pool.query(`
     UPDATE players
     SET world = 'housing',
@@ -76,6 +99,17 @@ export async function initWorld() {
       listed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+
+  // Seed initial size from current wilderness player count
+  try {
+    const countResult = await pool.query(
+      "SELECT COUNT(*) as count FROM players WHERE world = 'wilderness'"
+    );
+    wildernessMapSize = computeWildernessSize(parseInt(countResult.rows[0].count, 10));
+  } catch {
+    wildernessMapSize = Math.ceil(Math.sqrt(60));
+  }
+
   await spawnWildernessMonsters();
   setInterval(async () => {
     try {
@@ -95,12 +129,14 @@ router.get("/world-state", async (_req, res): Promise<void> => {
     "SELECT COUNT(*) as count FROM players WHERE world = 'wilderness'"
   );
   const wildernessPlayers = parseInt(result.rows[0].count, 10);
-  const wildernessSize = Math.round(20 * (1 + wildernessPlayers * 0.02));
+  const { min: wildernessMin, max: wildernessMax } = getWildernessBounds();
   res.json({
     wildernessExpiresAt,
     wildernessVersion,
-    wildernessSize,
+    wildernessSize: wildernessMapSize,
     wildernessPlayers,
+    wildernessMin,
+    wildernessMax,
   });
 });
 
@@ -125,8 +161,10 @@ router.post("/player/:id/enter-wilderness", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid ID" });
     return;
   }
-  const x = Math.floor(Math.random() * 20);
-  const y = Math.floor(Math.random() * 20);
+  const { max } = getWildernessBounds();
+  const dim = max + 1;
+  const x = Math.floor(Math.random() * dim);
+  const y = Math.floor(Math.random() * dim);
   await pool.query(
     "UPDATE players SET world = 'wilderness', x = $1, y = $2 WHERE id = $3",
     [x, y, id]

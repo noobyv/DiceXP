@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { eq, and, gt, sql } from "drizzle-orm";
 import { db, playersTable, tilesTable, spawnedEnemiesTable } from "@workspace/db";
 import { STARTING_INVENTORY } from "./inventory";
+import { getWildernessBounds } from "./world";
 import {
   CreatePlayerBody,
   MovePlayerBody,
@@ -11,9 +12,6 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
-
-const MAP_MIN = 0;
-const MAP_MAX = 20;
 const DUNGEON_OFFSET = 500;
 
 const POTION_MAX_CHARGES = 3;
@@ -193,6 +191,8 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
   const isHousing = player.world === "housing";
   const HOUSING_MIN = 30;
   const HOUSING_MAX = 39;
+  const DUNGEON_MAP_MAX = 20; // dungeons keep a fixed 20-wide layout
+  const { min: WILD_MIN, max: WILD_MAX } = getWildernessBounds();
   let { x, y } = player;
   const dir = body.data.direction;
   if (isHousing) {
@@ -200,11 +200,17 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
     else if (dir === "down") y = Math.min(HOUSING_MAX, y + 1);
     else if (dir === "left") x = Math.max(HOUSING_MIN, x - 1);
     else if (dir === "right") x = Math.min(HOUSING_MAX, x + 1);
+  } else if (inDungeon) {
+    if (dir === "up") y = Math.max(DUNGEON_OFFSET, y - 1);
+    else if (dir === "down") y = Math.min(DUNGEON_OFFSET + DUNGEON_MAP_MAX, y + 1);
+    else if (dir === "left") x = Math.max(0, x - 1);
+    else if (dir === "right") x = Math.min(DUNGEON_MAP_MAX, x + 1);
   } else {
-    if (dir === "up") y = Math.max(MAP_MIN, y - 1);
-    else if (dir === "down") y = Math.min(inDungeon ? DUNGEON_OFFSET + MAP_MAX : MAP_MAX, y + 1);
-    else if (dir === "left") x = Math.max(MAP_MIN, x - 1);
-    else if (dir === "right") x = Math.min(MAP_MAX, x + 1);
+    // Wilderness: use dynamic bounds
+    if (dir === "up") y = Math.max(WILD_MIN, y - 1);
+    else if (dir === "down") y = Math.min(WILD_MAX, y + 1);
+    else if (dir === "left") x = Math.max(WILD_MIN, x - 1);
+    else if (dir === "right") x = Math.min(WILD_MAX, x + 1);
   }
 
   const updates: Partial<typeof playersTable.$inferInsert> = { x, y };
