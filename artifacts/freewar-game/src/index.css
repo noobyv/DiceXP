@@ -169,6 +169,15 @@
   }
 }
 
+/* Wilderness heat-up pulse (< 10s) */
+@keyframes heatGlow {
+  0%, 100% { opacity: 0.6; }
+  50%       { opacity: 1;   }
+}
+@layer utilities {
+  .animate-heat-glow { animation: heatGlow 0.8s ease-in-out infinite; }
+}
+
 /* Storm collapse transition keyframes */
 @keyframes fadeToBlack {
   from { opacity: 0 }

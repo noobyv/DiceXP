@@ -863,6 +863,11 @@ export default function Game() {
   const fmtTime = (secs: number) =>
     `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 
+  // Heat-up effect: ramps from 0→1 as wilderness timer drops from 30s→0
+  const heatProgress = (!inHousing && !inDungeon && wildernessSecsLeft > 0 && wildernessSecsLeft <= 30)
+    ? Math.min(1, 1 - (wildernessSecsLeft / 30))
+    : 0;
+
   const TOWN_MIN = 30;
   const gridSize = inHousing ? 10 : MAP_SIZE;
   const gridStartX = inHousing ? TOWN_MIN : player.x - HALF_MAP;
@@ -1054,19 +1059,30 @@ export default function Game() {
               🌪 {fmtTime(wildernessSecsLeft)}
             </span>
           )}
-          {inHousing && (
-            <span className="text-xs text-blue-400 flex items-center gap-1">
-              <Home className="w-3 h-3" /> Town
-            </span>
-          )}
         </div>
 
         {/* Map */}
-        <Card className={`overflow-hidden ${inHousing ? "border-blue-800/40 bg-blue-950/10" : inDungeon ? "border-red-800/50 bg-red-950/10" : "bg-card border-border"}`}>
+        <Card
+          className={`overflow-hidden relative ${inHousing ? "border-blue-800/40 bg-blue-950/10" : inDungeon ? "border-red-800/50 bg-red-950/10" : "bg-card border-border"}`}
+          style={heatProgress > 0 ? {
+            borderColor: `rgba(220, 38, 38, ${0.3 + heatProgress * 0.7})`,
+            transition: 'border-color 0.3s linear',
+          } : undefined}
+        >
+          {/* Heat-up overlay — red tint that intensifies as the timer drops toward 0 */}
+          {heatProgress > 0 && (
+            <div
+              className={`absolute inset-0 pointer-events-none z-10 ${wildernessSecsLeft < 10 ? 'animate-heat-glow' : ''}`}
+              style={{
+                backgroundColor: `rgba(180, 20, 20, ${heatProgress * 0.22})`,
+                transition: 'background-color 0.3s linear',
+              }}
+            />
+          )}
           <CardHeader className={`py-2 px-3 border-b ${inHousing ? "bg-blue-950/30 border-blue-900/40" : inDungeon ? "bg-red-950/30 border-red-900/40" : "bg-muted/30 border-border"}`}>
             <CardTitle className="text-xs font-medium flex justify-between items-center">
               <span className={inHousing ? "text-blue-400 font-serif" : inDungeon ? "text-red-400 font-serif" : ""}>
-                {inHousing ? "🏠 Town" : inDungeon ? "⚔ Dungeon Level" : "World Map"}
+                {inDungeon ? "⚔ Dungeon Level" : "World Map"}
               </span>
               <span className="font-mono text-muted-foreground">[{player.x}, {inDungeon ? player.y - DUNGEON_OFFSET : player.y}]</span>
             </CardTitle>
