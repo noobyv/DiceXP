@@ -90,6 +90,8 @@ export default function Game() {
   const [diceValue, setDiceValue] = useState<number | null>(null);
   const [stepsLeft, setStepsLeft] = useState(0);
   const [isRolling, setIsRolling] = useState(false);
+  const [isCooldown, setIsCooldown] = useState(false);
+  const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>("players");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsDisabled, setNotificationsDisabled] = useState(
@@ -223,7 +225,7 @@ export default function Game() {
   };
 
   const handleRollDice = () => {
-    if (isRolling || stepsLeft > 0) return;
+    if (isRolling || stepsLeft > 0 || isCooldown) return;
     setIsRolling(true);
     let ticks = 0;
     const interval = setInterval(() => {
@@ -250,7 +252,12 @@ export default function Game() {
             queryClient.invalidateQueries({ queryKey: getGetSpawnedEnemiesQueryKey() });
             setStepsLeft((prev) => {
               const next = prev - 1;
-              if (next === 0) setDiceValue(null);
+              if (next === 0) {
+                setDiceValue(null);
+                setIsCooldown(true);
+                if (cooldownTimer.current) clearTimeout(cooldownTimer.current);
+                cooldownTimer.current = setTimeout(() => setIsCooldown(false), 1000);
+              }
               return next;
             });
           },
@@ -482,7 +489,7 @@ export default function Game() {
     (e) => e.x === player.x && e.y === player.y
   );
 
-  const canMoveNow = stepsLeft > 0 && !moveMutation.isPending;
+  const canMoveNow = stepsLeft > 0 && !moveMutation.isPending && !isCooldown;
   const isModerator = player.role === "moderator";
   const onlineCount = allPlayers?.length ?? 1;
 
@@ -734,16 +741,18 @@ export default function Game() {
                 </span>
               </Button>
               <Button
-                variant={stepsLeft > 0 ? "outline" : "secondary"}
-                className={`h-14 flex-1 text-sm gap-2 ${isRolling ? "animate-pulse" : ""}`}
+                variant={stepsLeft > 0 ? "outline" : isCooldown ? "outline" : "secondary"}
+                className={`h-14 flex-1 text-sm gap-2 ${isRolling ? "animate-pulse" : ""} ${isCooldown ? "border-orange-600/60 text-orange-400" : ""}`}
                 onClick={handleRollDice}
-                disabled={isRolling || stepsLeft > 0}
+                disabled={isRolling || stepsLeft > 0 || isCooldown}
               >
-                <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : ""}`} />
+                <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : isCooldown ? "animate-pulse text-orange-400" : ""}`} />
                 {isRolling
                   ? (diceValue ? `${DICE_FACES[diceValue]} rolling...` : "rolling...")
-                  : diceValue
-                  ? `${DICE_FACES[diceValue]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
+                  : stepsLeft > 0
+                  ? `${DICE_FACES[diceValue ?? 1]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
+                  : isCooldown
+                  ? "Cooling down..."
                   : "Roll Dice to Move"}
               </Button>
             </div>
