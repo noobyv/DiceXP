@@ -786,7 +786,7 @@ export default function Game() {
           <Button
             variant="outline"
             className="flex-1 h-14 flex-col gap-0.5 relative"
-            disabled={!!encounter?.hasEnemy || player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
+            disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
             onClick={handleUsePotion}
           >
             <Heart className="w-5 h-5 text-red-500" />
@@ -819,7 +819,6 @@ export default function Game() {
               <Button
                 variant="outline"
                 className="flex-1 h-14 flex-col gap-0.5 border-blue-700/40 text-blue-400 hover:bg-blue-950/20"
-                disabled={!!encounter?.hasEnemy}
                 onClick={handleReturnHome}
               >
                 <Home className="w-4 h-4" />
