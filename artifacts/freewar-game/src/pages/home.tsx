@@ -1034,27 +1034,15 @@ export default function Game() {
           </Button>
         </div>
 
-        {/* Steps indicator — preserves layout spacing; cancel shown during auto-walk */}
-        <div className="h-5 flex items-center justify-center">
-          {isAutoWalking && (
-            <button
-              onClick={cancelAutoWalk}
-              className="text-[11px] font-mono text-destructive/70 hover:text-destructive underline underline-offset-2 transition-colors"
-            >
-              cancel walk
-            </button>
-          )}
-        </div>
-
-        {/* Quickslots — 4 slots always visible */}
-        <div className="flex gap-1.5">
+        {/* Quickslots — directly below button row */}
+        <div className="flex gap-1.5 mt-2">
           {quickSlots.map((qs, i) => {
             const item = qs ? inventory.find(it => it.itemName === qs.itemName) : null;
             return (
               <button
                 key={i}
                 onClick={() => item?.type === "consumable" && handleUseQuickSlot(i)}
-                className={`flex-1 h-12 rounded border flex flex-col items-center justify-center relative text-[10px] transition-colors
+                className={`flex-1 h-11 rounded border flex flex-col items-center justify-center relative transition-colors
                   ${item ? "border-primary/30 bg-primary/10 hover:bg-primary/20 active:scale-95" : "border-dashed border-border/30 bg-muted/5"}`}
               >
                 {item ? (
@@ -1076,6 +1064,18 @@ export default function Game() {
             );
           })}
         </div>
+
+        {/* Cancel auto-walk — only visible when walking, collapses otherwise */}
+        {isAutoWalking && (
+          <div className="flex justify-center mt-1">
+            <button
+              onClick={cancelAutoWalk}
+              className="text-[11px] font-mono text-destructive/70 hover:text-destructive underline underline-offset-2 transition-colors"
+            >
+              cancel walk
+            </button>
+          </div>
+        )}
 
         {/* Tabs: Players / Monsters (wilderness) / Board (town) — always visible */}
         <Card className="border-border bg-card">
