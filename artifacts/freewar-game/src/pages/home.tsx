@@ -164,6 +164,7 @@ export default function Game() {
   const autoWalkActiveRef = useRef(false);
   const scheduleNextAutoStep = useRef<(() => void) | null>(null);
   const prevWildernessVersion = useRef(0);
+  const [stormOverlayOpacity, setStormOverlayOpacity] = useState<number | null>(null);
 
   const playerId = myPlayerId ?? 0;
   const enabled = myPlayerId !== null;
@@ -230,8 +231,21 @@ export default function Game() {
           const data: WorldState = await res.json();
           setWorldState(data);
           if (prevWildernessVersion.current > 0 && data.wildernessVersion > prevWildernessVersion.current) {
-            refreshGameState();
-            notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
+            // 1. Mount overlay at opacity 0 (invisible)
+            setStormOverlayOpacity(0);
+            // 2. Next frame → fade to black over 700ms
+            setTimeout(() => setStormOverlayOpacity(1), 30);
+            // 3. After fade-to-black completes → switch world, then fade back in
+            setTimeout(() => {
+              refreshGameState();
+              setWorldOverride("housing");
+              setStormOverlayOpacity(0);
+              // 4. After fade-in completes → remove overlay + notify
+              setTimeout(() => {
+                setStormOverlayOpacity(null);
+                notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
+              }, 750);
+            }, 780);
           }
           prevWildernessVersion.current = data.wildernessVersion;
         }
@@ -812,6 +826,18 @@ export default function Game() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col max-w-md mx-auto bg-background text-foreground border-x border-border">
+
+      {/* Storm transition overlay — blocks input, fades to/from black */}
+      {stormOverlayOpacity !== null && (
+        <div
+          style={{ opacity: stormOverlayOpacity, transition: "opacity 0.7s ease" }}
+          className="fixed inset-0 z-[9998] flex flex-col gap-3 items-center justify-center pointer-events-auto bg-black"
+        >
+          <p className="text-white/70 text-base font-serif tracking-widest select-none">
+            The wilderness collapses...
+          </p>
+        </div>
+      )}
 
       {/* Settings Modal */}
       {settingsOpen && (
