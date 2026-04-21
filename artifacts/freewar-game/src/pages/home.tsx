@@ -228,18 +228,27 @@ export default function Game() {
   const triggerStormTransition = useCallback(() => {
     if (isTransitioningRef.current) return;
     isTransitioningRef.current = true;
+    // Step 1: mount overlay at opacity 0
     setStormOverlayOpacity(0);
-    setTimeout(() => setStormOverlayOpacity(1), 30);
-    setTimeout(() => {
-      refreshGameState();
-      setWorldOverride("housing");
-      setStormOverlayOpacity(0);
-      setTimeout(() => {
-        setStormOverlayOpacity(null);
-        isTransitioningRef.current = false;
-        notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
-      }, 750);
-    }, 780);
+    // Step 2: double-rAF ensures browser has painted the opacity-0 frame before
+    // we change to 1, so the CSS transition has a real painted start state
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setStormOverlayOpacity(1); // fade to black (700ms CSS transition)
+        // Step 3: after fade-to-black, switch world and start fade-in
+        setTimeout(() => {
+          refreshGameState();
+          setWorldOverride("housing");
+          setStormOverlayOpacity(0); // fade from black (700ms CSS transition)
+          // Step 4: after fade-in, remove overlay and notify
+          setTimeout(() => {
+            setStormOverlayOpacity(null);
+            isTransitioningRef.current = false;
+            notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
+          }, 750);
+        }, 750);
+      });
+    });
   }, [refreshGameState, notify]);
 
   const fetchWorldState = useCallback(async () => {
