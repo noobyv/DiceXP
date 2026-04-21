@@ -56,6 +56,39 @@ function rollDice(): number {
   return Math.floor(Math.random() * 6) + 1;
 }
 
+type Dir = "up" | "down" | "left" | "right";
+const DIR_MOVES: { dx: number; dy: number; dir: Dir }[] = [
+  { dx: 0, dy: -1, dir: "up" },
+  { dx: 0, dy:  1, dir: "down" },
+  { dx: -1, dy: 0, dir: "left" },
+  { dx:  1, dy: 0, dir: "right" },
+];
+
+function bfsDirections(
+  startX: number, startY: number,
+  endX: number, endY: number,
+  maxSteps: number
+): Dir[] | null {
+  const manhattan = Math.abs(endX - startX) + Math.abs(endY - startY);
+  if (manhattan === 0 || manhattan > maxSteps) return null;
+  type Node = { x: number; y: number; dirs: Dir[] };
+  const queue: Node[] = [{ x: startX, y: startY, dirs: [] }];
+  const visited = new Set<string>([`${startX},${startY}`]);
+  while (queue.length > 0) {
+    const { x, y, dirs } = queue.shift()!;
+    if (x === endX && y === endY) return dirs;
+    if (dirs.length >= maxSteps) continue;
+    for (const { dx, dy, dir } of DIR_MOVES) {
+      const key = `${x + dx},${y + dy}`;
+      if (!visited.has(key)) {
+        visited.add(key);
+        queue.push({ x: x + dx, y: y + dy, dirs: [...dirs, dir] });
+      }
+    }
+  }
+  return null;
+}
+
 const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
 const TILE_COLORS: Record<string, string> = {
@@ -126,6 +159,10 @@ export default function Game() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [quickSlots, setQuickSlots] = useState<QuickSlot[]>([null, null, null, null]);
   const [bagOpen, setBagOpen] = useState(false);
+  const [isAutoWalking, setIsAutoWalking] = useState(false);
+  const autoWalkPathRef = useRef<Dir[]>([]);
+  const autoWalkActiveRef = useRef(false);
+  const scheduleNextAutoStep = useRef<(() => void) | null>(null);
   const prevWildernessVersion = useRef(0);
 
   const playerId = myPlayerId ?? 0;
@@ -274,7 +311,7 @@ export default function Game() {
   };
 
   const handleMove = useCallback(
-    (direction: "up" | "down" | "left" | "right") => {
+    (direction: Dir, isAutoStep = false) => {
       if (!myPlayerId) return;
       const isMod = playerRoleRef.current === "moderator";
       if (!isMod && stepsLeft <= 0) return;
@@ -288,6 +325,9 @@ export default function Game() {
               setStepsLeft((prev) => {
                 const next = prev - 1;
                 if (next === 0) {
+                  autoWalkPathRef.current = [];
+                  autoWalkActiveRef.current = false;
+                  setIsAutoWalking(false);
                   setDiceValue(null);
                   setIsCooldown(true);
                   if (cooldownTimer.current) clearTimeout(cooldownTimer.current);
@@ -296,6 +336,15 @@ export default function Game() {
                 return next;
               });
             }
+            // Chain the next auto-walk step after a short delay
+            if (isAutoStep) {
+              setTimeout(() => scheduleNextAutoStep.current?.(), 220);
+            }
+          },
+          onError: () => {
+            autoWalkPathRef.current = [];
+            autoWalkActiveRef.current = false;
+            setIsAutoWalking(false);
           },
         }
       );
@@ -303,20 +352,53 @@ export default function Game() {
     [myPlayerId, stepsLeft, moveMutation, refreshGameState, queryClient]
   );
 
+  // Keep scheduleNextAutoStep ref current on every render (avoids stale closure)
+  scheduleNextAutoStep.current = () => {
+    if (!autoWalkActiveRef.current || autoWalkPathRef.current.length === 0) {
+      autoWalkActiveRef.current = false;
+      setIsAutoWalking(false);
+      return;
+    }
+    const nextDir = autoWalkPathRef.current.shift()!;
+    // More steps remain after this one?
+    const moreAfter = autoWalkPathRef.current.length > 0;
+    handleMove(nextDir, moreAfter);
+  };
+
+  const cancelAutoWalk = useCallback(() => {
+    autoWalkPathRef.current = [];
+    autoWalkActiveRef.current = false;
+    setIsAutoWalking(false);
+  }, []);
+
   const handleTileClick = useCallback(
     (worldX: number, worldY: number) => {
       if (!player || moveMutation.isPending) return;
-      if (playerRoleRef.current !== "moderator" && stepsLeft <= 0) return;
+      const isMod = playerRoleRef.current === "moderator";
+      if (!isMod && stepsLeft <= 0) return;
       const dx = worldX - player.x;
       const dy = worldY - player.y;
       if (dx === 0 && dy === 0) return;
-      let direction: "up" | "down" | "left" | "right";
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        direction = dx > 0 ? "right" : "left";
-      } else {
-        direction = dy > 0 ? "down" : "up";
+
+      // Single adjacent step (or moderator free-move) — no BFS needed
+      if (isMod || (Math.abs(dx) + Math.abs(dy) === 1)) {
+        const direction: Dir =
+          Math.abs(dx) >= Math.abs(dy)
+            ? dx > 0 ? "right" : "left"
+            : dy > 0 ? "down" : "up";
+        handleMove(direction);
+        return;
       }
-      handleMove(direction);
+
+      // Multi-step: find BFS path within stepsLeft budget
+      const path = bfsDirections(player.x, player.y, worldX, worldY, stepsLeft);
+      if (!path || path.length === 0) return;
+
+      // Store remaining directions (tail), kick off first step immediately
+      autoWalkPathRef.current = path.slice(1);
+      autoWalkActiveRef.current = true;
+      setIsAutoWalking(true);
+      handleMove(path[0], path.length > 1);
     },
     [player, stepsLeft, moveMutation.isPending, handleMove]
   );
@@ -956,15 +1038,25 @@ export default function Game() {
         </div>
 
         {/* Steps indicator — outside the button row so layout never shifts */}
-        <div className="h-4 flex items-center justify-center">
+        <div className="h-5 flex items-center justify-center gap-2">
           {(stepsLeft > 0 || isRolling || isCooldown) && (
             <span className="text-[11px] font-mono text-muted-foreground/70">
               {isRolling
                 ? "Rolling…"
                 : isCooldown
                 ? "Cooling down…"
+                : isAutoWalking
+                ? `walking… ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
                 : `${DICE_FACES[diceValue ?? 1] ?? ""} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`}
             </span>
+          )}
+          {isAutoWalking && (
+            <button
+              onClick={cancelAutoWalk}
+              className="text-[11px] font-mono text-destructive/70 hover:text-destructive underline underline-offset-2 transition-colors"
+            >
+              cancel
+            </button>
           )}
         </div>
 
