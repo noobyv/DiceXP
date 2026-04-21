@@ -164,7 +164,7 @@ export default function Game() {
   const autoWalkActiveRef = useRef(false);
   const scheduleNextAutoStep = useRef<(() => void) | null>(null);
   const prevWildernessVersion = useRef(0);
-  const [stormOverlayOpacity, setStormOverlayOpacity] = useState<number | null>(null);
+  const [stormPhase, setStormPhase] = useState<'idle' | 'fading-out' | 'fading-in'>('idle');
 
   const playerId = myPlayerId ?? 0;
   const enabled = myPlayerId !== null;
@@ -228,28 +228,25 @@ export default function Game() {
   const triggerStormTransition = useCallback(() => {
     if (isTransitioningRef.current) return;
     isTransitioningRef.current = true;
-    // Step 1: mount overlay at opacity 0
-    setStormOverlayOpacity(0);
-    // Step 2: double-rAF ensures browser has painted the opacity-0 frame before
-    // we change to 1, so the CSS transition has a real painted start state
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        setStormOverlayOpacity(1); // fade to black (700ms CSS transition)
-        // Step 3: after fade-to-black, switch world and start fade-in
-        setTimeout(() => {
-          refreshGameState();
-          setWorldOverride("housing");
-          setStormOverlayOpacity(0); // fade from black (700ms CSS transition)
-          // Step 4: after fade-in, remove overlay and notify
-          setTimeout(() => {
-            setStormOverlayOpacity(null);
-            isTransitioningRef.current = false;
-            notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
-          }, 750);
-        }, 750);
-      });
-    });
-  }, [refreshGameState, notify]);
+    // Kick off the keyframe animation. onAnimationEnd on the overlay div drives
+    // the rest of the sequence — no timers, no rAF tricks needed.
+    setStormPhase('fading-out');
+  }, []);
+
+  // Called by the overlay's onAnimationEnd. Advances the phase state machine.
+  const handleOverlayAnimationEnd = useCallback(() => {
+    if (stormPhase === 'fading-out') {
+      // Screen is now fully black — safe to switch world, then start fade-in
+      refreshGameState();
+      setWorldOverride("housing");
+      setStormPhase('fading-in');
+    } else if (stormPhase === 'fading-in') {
+      // Fade-in complete — remove overlay and notify
+      setStormPhase('idle');
+      isTransitioningRef.current = false;
+      notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
+    }
+  }, [stormPhase, refreshGameState, notify]);
 
   const fetchWorldState = useCallback(async () => {
     if (!enabled) return;
@@ -850,15 +847,22 @@ export default function Game() {
   return (
     <div className="min-h-[100dvh] flex flex-col max-w-md mx-auto bg-background text-foreground border-x border-border">
 
-      {/* Storm transition overlay — blocks input, fades to/from black */}
-      {stormOverlayOpacity !== null && (
+      {/* Storm transition overlay — keyframe animation drives the sequence via onAnimationEnd */}
+      {stormPhase !== 'idle' && (
         <div
-          style={{ opacity: stormOverlayOpacity, transition: "opacity 0.7s ease" }}
-          className="fixed inset-0 z-[9998] flex flex-col gap-3 items-center justify-center pointer-events-auto bg-black"
+          onAnimationEnd={(e) => {
+            // Only handle the overlay div's own animation, not children
+            if (e.target === e.currentTarget) handleOverlayAnimationEnd();
+          }}
+          className={`fixed inset-0 z-[9998] flex flex-col gap-3 items-center justify-center pointer-events-auto bg-black ${
+            stormPhase === 'fading-out' ? 'animate-fade-to-black' : 'animate-fade-from-black'
+          }`}
         >
-          <p className="text-white/70 text-base font-serif tracking-widest select-none">
-            The wilderness collapses...
-          </p>
+          {stormPhase === 'fading-out' && (
+            <p className="text-white/70 text-base font-serif tracking-widest select-none">
+              The wilderness collapses...
+            </p>
+          )}
         </div>
       )}
 

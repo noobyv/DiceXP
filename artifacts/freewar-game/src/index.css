@@ -169,6 +169,20 @@
   }
 }
 
+/* Storm collapse transition keyframes */
+@keyframes fadeToBlack {
+  from { opacity: 0 }
+  to   { opacity: 1 }
+}
+@keyframes fadeFromBlack {
+  from { opacity: 1 }
+  to   { opacity: 0 }
+}
+@layer utilities {
+  .animate-fade-to-black   { animation: fadeToBlack   0.7s ease forwards; }
+  .animate-fade-from-black { animation: fadeFromBlack 0.7s ease forwards; }
+}
+
 @layer utilities {
   input[type="search"]::-webkit-search-cancel-button {
     @apply hidden;
