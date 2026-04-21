@@ -47,6 +47,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import AdminPanel from "./admin-panel";
+import BagMenu from "@/components/bag-menu";
 
 const PLAYER_ID_KEY = "freewar_player_id";
 const NOTIF_KEY = "freewar_notifications_disabled";
@@ -67,7 +68,7 @@ const DUNGEON_TILE_BG = "bg-red-950/40";
 const HOUSING_TILE_BG = "bg-blue-950/40";
 const DUNGEON_OFFSET = 500;
 
-type SideTab = "players" | "monsters" | "leaderboard" | "bag";
+type SideTab = "players" | "monsters" | "leaderboard";
 
 interface InventoryItem {
   itemName: string;
@@ -124,6 +125,7 @@ export default function Game() {
   const [returnHomeCountdown, setReturnHomeCountdown] = useState<number | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [quickSlots, setQuickSlots] = useState<QuickSlot[]>([null, null, null, null]);
+  const [bagOpen, setBagOpen] = useState(false);
   const prevWildernessVersion = useRef(0);
 
   const playerId = myPlayerId ?? 0;
@@ -925,6 +927,21 @@ export default function Game() {
             )
           )}
 
+          {/* Bag — flex-1 */}
+          <Button
+            variant="outline"
+            className="flex-1 h-14 flex-col gap-0.5 relative border-emerald-800/40 text-emerald-400 hover:bg-emerald-950/20"
+            onClick={() => setBagOpen(true)}
+          >
+            <Package className="w-5 h-5" />
+            <span className="text-[10px]">Bag</span>
+            {inventory.length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 bg-emerald-700 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
+                {inventory.length}
+              </span>
+            )}
+          </Button>
+
           {/* Dice — flex-2, larger main action */}
           <Button
             variant={stepsLeft > 0 ? "outline" : isCooldown ? "outline" : "secondary"}
@@ -1000,12 +1017,6 @@ export default function Game() {
                   <Trophy className="w-3.5 h-3.5" /> Board
                 </button>
               )}
-              <button
-                className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${effectiveSideTab === "bag" ? "text-emerald-400 border-b-2 border-emerald-400 -mb-px" : "text-muted-foreground"}`}
-                onClick={() => setSideTab("bag")}
-              >
-                <Package className="w-3.5 h-3.5" /> Bag ({inventory.length})
-              </button>
             </div>
           </CardHeader>
           <CardContent className="p-3">
@@ -1151,67 +1162,6 @@ export default function Game() {
                 )}
               </>
             )}
-            {effectiveSideTab === "bag" && (
-              <div className="space-y-2">
-                {inventory.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-3">Your bag is empty</p>
-                ) : (
-                  inventory.map((item) => (
-                    <div key={item.itemName} className="rounded border border-border/50 bg-muted/10 p-2 space-y-1.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className={`text-xs font-medium truncate ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
-                          {item.equipped && (
-                            <span className="text-[9px] px-1 py-0.5 rounded bg-primary/20 text-primary border border-primary/30 shrink-0">EQ</span>
-                          )}
-                        </div>
-                        <span className="text-xs text-muted-foreground shrink-0">×{item.quantity}</span>
-                      </div>
-                      {(item.stats.healAmount || item.stats.attackBonus || item.stats.defenseBonus) && (
-                        <p className="text-[10px] text-muted-foreground/70">
-                          {item.stats.healAmount ? `+${item.stats.healAmount} HP ` : ""}
-                          {item.stats.attackBonus ? `+${item.stats.attackBonus} ATK ` : ""}
-                          {item.stats.defenseBonus ? `+${item.stats.defenseBonus} DEF` : ""}
-                        </p>
-                      )}
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {item.type === "consumable" && (
-                          <Button size="sm" variant="outline" className="h-7 text-[10px] px-2.5"
-                            onClick={() => handleUseFromInventory(item.itemName)}>
-                            Use
-                          </Button>
-                        )}
-                        {(item.type === "weapon" || item.type === "armor") && (
-                          <Button size="sm" variant={item.equipped ? "default" : "outline"}
-                            className="h-7 text-[10px] px-2.5"
-                            onClick={() => handleEquipItem(item.itemName)}>
-                            {item.equipped ? "Unequip" : "Equip"}
-                          </Button>
-                        )}
-                        {item.type === "consumable" && (
-                          <div className="flex gap-1 ml-auto items-center">
-                            <span className="text-[9px] text-muted-foreground/50 mr-0.5">Slot:</span>
-                            {[0, 1, 2, 3].map(slot => {
-                              const assigned = quickSlots[slot]?.itemName === item.itemName;
-                              return (
-                                <button
-                                  key={slot}
-                                  onClick={() => handleAssignSlot(slot, assigned ? null : item.itemName)}
-                                  className={`w-6 h-7 rounded text-[9px] font-bold border transition-colors
-                                    ${assigned ? "bg-primary text-primary-foreground border-primary" : "border-border/50 text-muted-foreground hover:border-primary/50"}`}
-                                >
-                                  {slot + 1}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
           </CardContent>
         </Card>
       </div>
@@ -1223,6 +1173,18 @@ export default function Game() {
           currentX={player.x}
           currentY={player.y}
           onWorldChanged={refreshWorld}
+        />
+      )}
+
+      {/* Bag Overlay */}
+      {bagOpen && (
+        <BagMenu
+          inventory={inventory}
+          quickSlots={quickSlots}
+          onClose={() => setBagOpen(false)}
+          onUse={handleUseFromInventory}
+          onEquip={handleEquipItem}
+          onAssignSlot={handleAssignSlot}
         />
       )}
 
