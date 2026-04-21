@@ -772,71 +772,70 @@ export default function Game() {
           )}
         </Card>
 
-        {/* Dice + Potion + World action row */}
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            {!encounter?.hasEnemy && (
-              <Button
-                variant="outline"
-                className="h-14 w-14 shrink-0 p-0 flex-col gap-0.5 relative"
-                disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
-                onClick={handleUsePotion}
-              >
-                <Heart className="w-5 h-5 text-red-500" />
-                <span className="text-[10px] text-muted-foreground">Potion</span>
-                <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
-                  {player.potions}
-                </span>
-              </Button>
-            )}
-            <Button
-              variant={stepsLeft > 0 ? "outline" : isCooldown ? "outline" : "secondary"}
-              className={`h-14 flex-1 text-sm gap-2 ${isRolling ? "animate-pulse" : ""} ${isCooldown ? "border-orange-600/60 text-orange-400" : ""}`}
-              onClick={handleRollDice}
-              disabled={isRolling || stepsLeft > 0 || isCooldown}
-            >
-              <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : isCooldown ? "animate-pulse text-orange-400" : ""}`} />
-              {isRolling
-                ? (diceValue ? `${DICE_FACES[diceValue]} rolling...` : "rolling...")
-                : stepsLeft > 0
-                ? `${DICE_FACES[diceValue ?? 1]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
-                : isCooldown
-                ? "Cooling down..."
-                : "Roll Dice to Move"}
-            </Button>
-          </div>
+        {/* Potion · Home · Dice — single aligned row */}
+        <div className="flex gap-2 items-stretch">
+          {/* Potion — flex-1 */}
+          <Button
+            variant="outline"
+            className="flex-1 h-14 flex-col gap-0.5 relative"
+            disabled={!!encounter?.hasEnemy || player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
+            onClick={handleUsePotion}
+          >
+            <Heart className="w-5 h-5 text-red-500" />
+            <span className="text-[10px] text-muted-foreground">Potion</span>
+            <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
+              {player.potions}
+            </span>
+          </Button>
 
-          {/* Return Home / Enter Wilderness */}
-          {!inHousing && !inDungeon && (
+          {/* Home / Wilderness — flex-1, same size as Potion */}
+          {!inDungeon && (
             returnHomeCountdown !== null ? (
-              <div className="flex gap-2">
-                <div className="flex-1 h-11 flex items-center justify-center bg-orange-950/30 border border-orange-700/40 rounded-md text-sm text-orange-300 font-mono">
-                  Returning home in {returnHomeCountdown}s...
-                </div>
-                <Button variant="outline" className="h-11 px-4 text-xs border-orange-700/40 text-orange-400" onClick={handleCancelReturnHome}>
-                  Cancel
-                </Button>
-              </div>
+              <button
+                className="flex-1 h-14 flex flex-col items-center justify-center bg-orange-950/30 border border-orange-700/40 rounded-md text-orange-300 gap-0.5 transition-colors hover:bg-orange-950/50"
+                onClick={handleCancelReturnHome}
+              >
+                <span className="text-xs font-mono font-bold">{returnHomeCountdown}s</span>
+                <span className="text-[10px] text-orange-400/70">tap cancel</span>
+              </button>
+            ) : inHousing ? (
+              <Button
+                className="flex-1 h-14 flex-col gap-0.5 bg-amber-800/80 hover:bg-amber-700/80 text-amber-100 border border-amber-600/40"
+                disabled={!!encounter?.hasEnemy}
+                onClick={handleEnterWilderness}
+              >
+                <Swords className="w-4 h-4" />
+                <span className="text-[10px]">Wilderness</span>
+              </Button>
             ) : (
               <Button
                 variant="outline"
-                className="w-full h-11 border-blue-700/40 text-blue-400 hover:bg-blue-950/20 text-sm"
+                className="flex-1 h-14 flex-col gap-0.5 border-blue-700/40 text-blue-400 hover:bg-blue-950/20"
+                disabled={!!encounter?.hasEnemy}
                 onClick={handleReturnHome}
               >
-                <Home className="w-4 h-4 mr-2" />
-                Return Home (10s)
+                <Home className="w-4 h-4" />
+                <span className="text-[10px]">Home (10s)</span>
               </Button>
             )
           )}
-          {!encounter?.hasEnemy && inHousing && (
-            <Button
-              className="w-full h-11 bg-amber-800/80 hover:bg-amber-700/80 text-amber-100 border border-amber-600/40 text-sm"
-              onClick={handleEnterWilderness}
-            >
-              <Swords className="w-4 h-4 mr-2" />
-              Enter Wilderness
-            </Button>
-          )}
+
+          {/* Dice — flex-2, larger main action */}
+          <Button
+            variant={stepsLeft > 0 ? "outline" : isCooldown ? "outline" : "secondary"}
+            className={`flex-[2] h-14 text-sm gap-2 ${isRolling ? "animate-pulse" : ""} ${isCooldown ? "border-orange-600/60 text-orange-400" : ""}`}
+            onClick={handleRollDice}
+            disabled={isRolling || stepsLeft > 0 || isCooldown}
+          >
+            <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : isCooldown ? "animate-pulse text-orange-400" : ""}`} />
+            {isRolling
+              ? (diceValue ? `${DICE_FACES[diceValue]} rolling...` : "rolling...")
+              : stepsLeft > 0
+              ? `${DICE_FACES[diceValue ?? 1]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
+              : isCooldown
+              ? "Cooling down..."
+              : "Roll Dice"}
+          </Button>
         </div>
 
         {/* Tabs: Players / Monsters (wilderness) / Board (town) — always visible */}
