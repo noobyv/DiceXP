@@ -973,35 +973,43 @@ export default function Game() {
             </span>
           </Button>
 
-          {/* Home / Wilderness — flex-1, same size as Potion */}
+          {/* Home / Wilderness / Cancel — same element, same size always */}
           {!inDungeon && (
-            returnHomeCountdown !== null ? (
-              <button
-                className="flex-1 h-14 flex flex-col items-center justify-center bg-orange-950/30 border border-orange-700/40 rounded-md text-orange-300 gap-0.5 transition-colors hover:bg-orange-950/50"
-                onClick={handleCancelReturnHome}
-              >
-                <span className="text-xs font-mono font-bold">{returnHomeCountdown}s</span>
-                <span className="text-[10px] text-orange-400/70">tap cancel</span>
-              </button>
-            ) : inHousing ? (
-              <Button
-                className="flex-1 h-14 flex-col gap-0.5 bg-amber-800/80 hover:bg-amber-700/80 text-amber-100 border border-amber-600/40"
-                disabled={!!encounter?.hasEnemy}
-                onClick={handleEnterWilderness}
-              >
-                <Swords className="w-4 h-4" />
-                <span className="text-[10px]">Wilderness</span>
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                className="flex-1 h-14 flex-col gap-0.5 border-blue-700/40 text-blue-400 hover:bg-blue-950/20"
-                onClick={handleReturnHome}
-              >
-                <Home className="w-4 h-4" />
-                <span className="text-[10px]">Home (10s)</span>
-              </Button>
-            )
+            <Button
+              variant="outline"
+              className={`flex-1 h-14 flex-col gap-0.5 ${
+                returnHomeCountdown !== null
+                  ? "border-orange-700/40 text-orange-300 bg-orange-950/30 hover:bg-orange-950/50"
+                  : inHousing
+                  ? "bg-amber-800/80 hover:bg-amber-700/80 text-amber-100 border-amber-600/40"
+                  : "border-blue-700/40 text-blue-400 hover:bg-blue-950/20"
+              }`}
+              disabled={inHousing && !returnHomeCountdown && !!encounter?.hasEnemy}
+              onClick={
+                returnHomeCountdown !== null
+                  ? handleCancelReturnHome
+                  : inHousing
+                  ? handleEnterWilderness
+                  : handleReturnHome
+              }
+            >
+              {returnHomeCountdown !== null ? (
+                <>
+                  <span className="text-xs font-mono font-bold leading-none">{returnHomeCountdown}s</span>
+                  <span className="text-[10px] leading-none">cancel</span>
+                </>
+              ) : inHousing ? (
+                <>
+                  <Swords className="w-4 h-4" />
+                  <span className="text-[10px]">Wilderness</span>
+                </>
+              ) : (
+                <>
+                  <Home className="w-4 h-4" />
+                  <span className="text-[10px]">Home</span>
+                </>
+              )}
+            </Button>
           )}
 
           {/* Bag — flex-1 */}
