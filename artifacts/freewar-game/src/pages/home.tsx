@@ -533,6 +533,7 @@ export default function Game() {
 
   const isModerator = player.role === "moderator";
   const canMoveNow = isModerator || (stepsLeft > 0 && !moveMutation.isPending && !isCooldown);
+  const effectiveSideTab = (!inHousing && sideTab === "leaderboard") ? "players" : sideTab;
   const onlineCount = allPlayers?.length ?? 1;
 
   const leaderboard = [...(allPlayers ?? [])]
@@ -838,162 +839,156 @@ export default function Game() {
           )}
         </div>
 
-        {/* Monster Combat Panel */}
-        {encounter?.hasEnemy && encounter.enemy && (
-          <Card className="border-red-800/50 bg-red-950/20">
-            <CardHeader className="py-2 px-3 border-b border-red-800/30">
-              <CardTitle className="text-sm font-serif text-red-400 flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <Sword className="w-4 h-4" />
-                  {encounter.enemy.name}
-                  {inDungeon && <span className="text-[10px] text-red-500 font-sans">(dungeon)</span>}
-                </span>
-                <span className="text-xs text-muted-foreground">Lvl {encounter.enemy.level}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-red-400 shrink-0">HP</span>
-                <Progress value={(encounter.enemy.hp / encounter.enemy.maxHp) * 100} className="h-2 flex-1 [&>div]:bg-red-500" />
-                <span className="text-xs text-red-400 shrink-0">{encounter.enemy.hp}/{encounter.enemy.maxHp}</span>
-              </div>
-              {combatLog.length > 0 && (
-                <div className="bg-background/60 rounded border border-border p-2 space-y-1 max-h-20 overflow-y-auto">
-                  {combatLog.map((log, i) => (
-                    <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>{log}</p>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Tabs: Players / Monsters / Leaderboard */}
-        {!encounter?.hasEnemy && (
-          <Card className="border-border bg-card">
-            <CardHeader className="py-0 px-0">
-              <div className="flex border-b border-border">
+        {/* Tabs: Players / Monsters (wilderness) / Board (town) — always visible */}
+        <Card className="border-border bg-card">
+          <CardHeader className="py-0 px-0">
+            <div className="flex border-b border-border">
+              <button
+                className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${effectiveSideTab === "players" ? "text-amber-400 border-b-2 border-amber-400 -mb-px" : "text-muted-foreground"}`}
+                onClick={() => setSideTab("players")}
+              >
+                <Users className="w-3.5 h-3.5" /> Players ({playersAtMyPosition.length})
+              </button>
+              {!inHousing && (
                 <button
-                  className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${sideTab === "players" ? "text-amber-400 border-b-2 border-amber-400 -mb-px" : "text-muted-foreground"}`}
-                  onClick={() => setSideTab("players")}
+                  className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${effectiveSideTab === "monsters" ? "text-red-400 border-b-2 border-red-400 -mb-px" : "text-muted-foreground"}`}
+                  onClick={() => setSideTab("monsters")}
                 >
-                  <Users className="w-3.5 h-3.5" /> Players ({playersAtMyPosition.length})
+                  <Skull className="w-3.5 h-3.5" /> Monsters ({enemiesAtMyPosition.length})
                 </button>
-                {!inHousing && (
-                  <button
-                    className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${sideTab === "monsters" ? "text-red-400 border-b-2 border-red-400 -mb-px" : "text-muted-foreground"}`}
-                    onClick={() => setSideTab("monsters")}
-                  >
-                    <Skull className="w-3.5 h-3.5" /> Monsters ({enemiesAtMyPosition.length})
-                  </button>
-                )}
+              )}
+              {inHousing && (
                 <button
-                  className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${sideTab === "leaderboard" ? "text-yellow-400 border-b-2 border-yellow-400 -mb-px" : "text-muted-foreground"}`}
+                  className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${effectiveSideTab === "leaderboard" ? "text-yellow-400 border-b-2 border-yellow-400 -mb-px" : "text-muted-foreground"}`}
                   onClick={() => setSideTab("leaderboard")}
                 >
                   <Trophy className="w-3.5 h-3.5" /> Board
                 </button>
-              </div>
-            </CardHeader>
-            <CardContent className="p-3">
-              {sideTab === "players" && (
-                <>
-                  {playersAtMyPosition.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-3">No other adventurers here</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {playersAtMyPosition.map((p) => (
-                        <div key={p.id} className="flex items-center gap-2">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex justify-between text-xs mb-0.5">
-                              <span className="text-amber-300 font-medium truncate">{p.name}</span>
-                              <span className="text-muted-foreground shrink-0">Lvl {p.level}</span>
-                            </div>
-                            <Progress value={(p.hp / p.maxHp) * 100} className="h-1.5 [&>div]:bg-red-500" />
-                          </div>
-                          {!inHousing && (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              className="h-11 px-4 shrink-0 text-xs"
-                              onClick={() => handleAttackPlayer(p.id, p.name)}
-                              disabled={attackPlayerMutation.isPending}
-                            >
-                              <Swords className="w-3 h-3 mr-1" /> Attack
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
               )}
-              {sideTab === "monsters" && !inHousing && (
-                <>
-                  {enemiesAtMyPosition.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-3">No monsters here</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {enemiesAtMyPosition.map((e) => (
-                        <div key={e.id} className="flex items-center gap-2">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex justify-between text-xs">
-                              <span className="text-red-300 font-medium flex items-center gap-1">
-                                <Skull className="w-3 h-3" /> {e.name}
-                              </span>
-                              <span className="text-muted-foreground shrink-0">Lvl {e.level} · HP {e.level * 30}</span>
-                            </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-3">
+            {effectiveSideTab === "players" && (
+              <>
+                {playersAtMyPosition.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-3">No other adventurers here</p>
+                ) : (
+                  <div className="space-y-2">
+                    {playersAtMyPosition.map((p) => (
+                      <div key={p.id} className="flex items-center gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between text-xs mb-0.5">
+                            <span className="text-amber-300 font-medium truncate">{p.name}</span>
+                            <span className="text-muted-foreground shrink-0">Lvl {p.level}</span>
                           </div>
+                          <Progress value={(p.hp / p.maxHp) * 100} className="h-1.5 [&>div]:bg-red-500" />
+                        </div>
+                        {!inHousing && (
                           <Button
                             size="sm"
                             variant="destructive"
-                            className="h-11 px-4 shrink-0 text-xs bg-red-900 hover:bg-red-800"
-                            onClick={handleEngageMonster}
+                            className="h-11 px-4 shrink-0 text-xs"
+                            onClick={() => handleAttackPlayer(p.id, p.name)}
+                            disabled={attackPlayerMutation.isPending}
                           >
-                            <Sword className="w-3 h-3 mr-1" /> Fight!
+                            <Swords className="w-3 h-3 mr-1" /> Attack
                           </Button>
-                        </div>
-                      ))}
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {effectiveSideTab === "monsters" && !inHousing && (
+              <div className="space-y-2">
+                {/* Active encounter info — lives here, not as a standalone card */}
+                {encounter?.hasEnemy && encounter.enemy && (
+                  <div className="rounded border border-red-800/40 bg-red-950/20 p-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-red-400 font-serif flex items-center gap-1.5">
+                        <Sword className="w-3 h-3" /> {encounter.enemy.name}
+                        {inDungeon && <span className="text-[10px] text-red-500 font-sans">(dungeon)</span>}
+                      </span>
+                      <span className="text-muted-foreground">Lvl {encounter.enemy.level}</span>
                     </div>
-                  )}
-                </>
-              )}
-              {sideTab === "leaderboard" && (
-                <>
-                  {leaderboard.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-3">No adventurers yet</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {leaderboard.map((p, i) => (
-                        <div key={p.id} className="flex items-center gap-2">
-                          <span className={`text-xs font-bold w-5 text-center shrink-0 ${i === 0 ? "text-yellow-400" : i === 1 ? "text-zinc-300" : i === 2 ? "text-amber-600" : "text-muted-foreground"}`}>
-                            {i + 1}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex justify-between text-xs">
-                              <span className={`font-medium truncate ${p.id === myPlayerId ? "text-primary" : "text-foreground"}`}>{p.name}</span>
-                              <span className="text-muted-foreground shrink-0 ml-1">Lvl {p.level}</span>
-                            </div>
-                            <Progress value={(p.hp / p.maxHp) * 100} className="h-1 mt-0.5 [&>div]:bg-emerald-500" />
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-red-400 shrink-0">HP</span>
+                      <Progress value={(encounter.enemy.hp / encounter.enemy.maxHp) * 100} className="h-2 flex-1 [&>div]:bg-red-500" />
+                      <span className="text-xs text-red-400 shrink-0">{encounter.enemy.hp}/{encounter.enemy.maxHp}</span>
+                    </div>
+                    {combatLog.length > 0 && (
+                      <div className="bg-background/60 rounded border border-border p-1.5 space-y-0.5 max-h-16 overflow-y-auto">
+                        {combatLog.map((log, i) => (
+                          <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>{log}</p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {/* Post-combat log */}
+                {!encounter?.hasEnemy && combatLog.length > 0 && (
+                  <div className="bg-card rounded border border-border p-2 space-y-1 max-h-16 overflow-y-auto">
+                    {combatLog.map((log, i) => (
+                      <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>{log}</p>
+                    ))}
+                  </div>
+                )}
+                {/* Spawned enemies list */}
+                {enemiesAtMyPosition.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-3">No monsters here</p>
+                ) : (
+                  <div className="space-y-2">
+                    {enemiesAtMyPosition.map((e) => (
+                      <div key={e.id} className="flex items-center gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-red-300 font-medium flex items-center gap-1">
+                              <Skull className="w-3 h-3" /> {e.name}
+                            </span>
+                            <span className="text-muted-foreground shrink-0">Lvl {e.level} · HP {e.level * 30}</span>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Combat log */}
-        {!encounter?.hasEnemy && combatLog.length > 0 && (
-          <div className="bg-card rounded border border-border p-2 space-y-1 max-h-20 overflow-y-auto">
-            {combatLog.map((log, i) => (
-              <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>{log}</p>
-            ))}
-          </div>
-        )}
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          className="h-11 px-4 shrink-0 text-xs bg-red-900 hover:bg-red-800"
+                          onClick={handleEngageMonster}
+                        >
+                          <Sword className="w-3 h-3 mr-1" /> Fight!
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {effectiveSideTab === "leaderboard" && (
+              <>
+                {leaderboard.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-3">No adventurers yet</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {leaderboard.map((p, i) => (
+                      <div key={p.id} className="flex items-center gap-2">
+                        <span className={`text-xs font-bold w-5 text-center shrink-0 ${i === 0 ? "text-yellow-400" : i === 1 ? "text-zinc-300" : i === 2 ? "text-amber-600" : "text-muted-foreground"}`}>
+                          {i + 1}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between text-xs">
+                            <span className={`font-medium truncate ${p.id === myPlayerId ? "text-primary" : "text-foreground"}`}>{p.name}</span>
+                            <span className="text-muted-foreground shrink-0 ml-1">Lvl {p.level}</span>
+                          </div>
+                          <Progress value={(p.hp / p.maxHp) * 100} className="h-1 mt-0.5 [&>div]:bg-emerald-500" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Admin Panel */}
