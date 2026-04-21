@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { eq, and, gt, sql } from "drizzle-orm";
 import { db, playersTable, tilesTable, spawnedEnemiesTable } from "@workspace/db";
+import { STARTING_INVENTORY } from "./inventory";
 import {
   CreatePlayerBody,
   MovePlayerBody,
@@ -141,6 +142,8 @@ router.post("/player/create", async (req, res): Promise<void> => {
       xp: 0,
       role,
       world: "housing",
+      inventory: STARTING_INVENTORY as unknown as string,
+      quickSlots: [null, null, null, null] as unknown as string,
     })
     .returning();
   res.status(201).json(getPlayerFromRow(player));

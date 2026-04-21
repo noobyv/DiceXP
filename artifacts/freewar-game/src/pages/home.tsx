@@ -40,6 +40,7 @@ import {
   BellOff,
   Trophy,
   Home,
+  Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,7 +67,24 @@ const DUNGEON_TILE_BG = "bg-red-950/40";
 const HOUSING_TILE_BG = "bg-blue-950/40";
 const DUNGEON_OFFSET = 500;
 
-type SideTab = "players" | "monsters" | "leaderboard";
+type SideTab = "players" | "monsters" | "leaderboard" | "bag";
+
+interface InventoryItem {
+  itemName: string;
+  type: "consumable" | "weapon" | "armor" | "resource";
+  quantity: number;
+  rarity: "common" | "uncommon" | "rare" | "epic";
+  stats: { healAmount?: number; attackBonus?: number; defenseBonus?: number };
+  equipped?: boolean;
+}
+type QuickSlot = { itemName: string } | null;
+
+const RARITY_COLORS: Record<string, string> = {
+  common: "text-zinc-400",
+  uncommon: "text-green-400",
+  rare: "text-blue-400",
+  epic: "text-purple-400",
+};
 
 interface WorldState {
   wildernessExpiresAt: number;
@@ -104,6 +122,8 @@ export default function Game() {
   const [worldState, setWorldState] = useState<WorldState | null>(null);
   const [wildernessSecsLeft, setWildernessSecsLeft] = useState(60);
   const [returnHomeCountdown, setReturnHomeCountdown] = useState<number | null>(null);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [quickSlots, setQuickSlots] = useState<QuickSlot[]>([null, null, null, null]);
   const prevWildernessVersion = useRef(0);
 
   const playerId = myPlayerId ?? 0;
@@ -429,6 +449,80 @@ export default function Game() {
 
   const handleRespawnRef = useRef(handleRespawn);
   handleRespawnRef.current = handleRespawn;
+
+  const fetchInventory = useCallback(async () => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/inventory`);
+      if (res.ok) {
+        const data = await res.json();
+        setInventory(data.inventory ?? []);
+        setQuickSlots(data.quickSlots ?? [null, null, null, null]);
+      }
+    } catch {}
+  }, [myPlayerId]);
+
+  useEffect(() => { fetchInventory(); }, [fetchInventory]);
+
+  const handleUseFromInventory = async (itemName: string) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/inventory/use`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemName }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Error", variant: "destructive" }); return; }
+      setInventory(data.inventory ?? []);
+      setQuickSlots(data.quickSlots ?? [null, null, null, null]);
+      queryClient.invalidateQueries({ queryKey: getGetPlayerQueryKey(myPlayerId) });
+      notify({ title: `Used ${itemName}` });
+    } catch { notify({ title: "Error using item", variant: "destructive" }); }
+  };
+
+  const handleEquipItem = async (itemName: string) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/inventory/equip`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemName }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Error", variant: "destructive" }); return; }
+      setInventory(data.inventory ?? []);
+    } catch {}
+  };
+
+  const handleAssignSlot = async (slot: number, itemName: string | null) => {
+    if (!myPlayerId) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/quickslot/assign`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slot, itemName }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Error", variant: "destructive" }); return; }
+      setQuickSlots(data.quickSlots ?? [null, null, null, null]);
+    } catch {}
+  };
+
+  const handleUseQuickSlot = async (slot: number) => {
+    if (!myPlayerId) return;
+    const qs = quickSlots[slot];
+    if (!qs) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/quickslot/use`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slot }),
+      });
+      const data = await res.json();
+      if (!res.ok) { notify({ title: data.error ?? "Error", variant: "destructive" }); return; }
+      setInventory(data.inventory ?? []);
+      setQuickSlots(data.quickSlots ?? [null, null, null, null]);
+      queryClient.invalidateQueries({ queryKey: getGetPlayerQueryKey(myPlayerId) });
+      notify({ title: `Used ${qs.itemName}` });
+    } catch {}
+  };
 
   useEffect(() => {
     if (!myPlayerId) return;
@@ -849,6 +943,37 @@ export default function Game() {
           </Button>
         </div>
 
+        {/* Quickslots — 4 slots always visible */}
+        <div className="flex gap-1.5">
+          {quickSlots.map((qs, i) => {
+            const item = qs ? inventory.find(it => it.itemName === qs.itemName) : null;
+            return (
+              <button
+                key={i}
+                onClick={() => item?.type === "consumable" && handleUseQuickSlot(i)}
+                className={`flex-1 h-12 rounded border flex flex-col items-center justify-center relative text-[10px] transition-colors
+                  ${item ? "border-primary/30 bg-primary/10 hover:bg-primary/20 active:scale-95" : "border-dashed border-border/30 bg-muted/5"}`}
+              >
+                {item ? (
+                  <>
+                    <span className={`font-medium leading-tight px-0.5 text-center w-full truncate text-[9px] ${RARITY_COLORS[item.rarity]}`}>
+                      {item.itemName.length > 9 ? item.itemName.slice(0, 8) + "…" : item.itemName}
+                    </span>
+                    {item.quantity > 1 && (
+                      <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center border border-background">
+                        {item.quantity}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground/20 text-sm">+</span>
+                )}
+                <span className="text-[8px] text-muted-foreground/30 absolute bottom-0.5">Q{i + 1}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Tabs: Players / Monsters (wilderness) / Board (town) — always visible */}
         <Card className="border-border bg-card">
           <CardHeader className="py-0 px-0">
@@ -875,6 +1000,12 @@ export default function Game() {
                   <Trophy className="w-3.5 h-3.5" /> Board
                 </button>
               )}
+              <button
+                className={`flex-1 py-3 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${effectiveSideTab === "bag" ? "text-emerald-400 border-b-2 border-emerald-400 -mb-px" : "text-muted-foreground"}`}
+                onClick={() => setSideTab("bag")}
+              >
+                <Package className="w-3.5 h-3.5" /> Bag ({inventory.length})
+              </button>
             </div>
           </CardHeader>
           <CardContent className="p-3">
@@ -1019,6 +1150,67 @@ export default function Game() {
                   </div>
                 )}
               </>
+            )}
+            {effectiveSideTab === "bag" && (
+              <div className="space-y-2">
+                {inventory.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-3">Your bag is empty</p>
+                ) : (
+                  inventory.map((item) => (
+                    <div key={item.itemName} className="rounded border border-border/50 bg-muted/10 p-2 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={`text-xs font-medium truncate ${RARITY_COLORS[item.rarity]}`}>{item.itemName}</span>
+                          {item.equipped && (
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-primary/20 text-primary border border-primary/30 shrink-0">EQ</span>
+                          )}
+                        </div>
+                        <span className="text-xs text-muted-foreground shrink-0">×{item.quantity}</span>
+                      </div>
+                      {(item.stats.healAmount || item.stats.attackBonus || item.stats.defenseBonus) && (
+                        <p className="text-[10px] text-muted-foreground/70">
+                          {item.stats.healAmount ? `+${item.stats.healAmount} HP ` : ""}
+                          {item.stats.attackBonus ? `+${item.stats.attackBonus} ATK ` : ""}
+                          {item.stats.defenseBonus ? `+${item.stats.defenseBonus} DEF` : ""}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {item.type === "consumable" && (
+                          <Button size="sm" variant="outline" className="h-7 text-[10px] px-2.5"
+                            onClick={() => handleUseFromInventory(item.itemName)}>
+                            Use
+                          </Button>
+                        )}
+                        {(item.type === "weapon" || item.type === "armor") && (
+                          <Button size="sm" variant={item.equipped ? "default" : "outline"}
+                            className="h-7 text-[10px] px-2.5"
+                            onClick={() => handleEquipItem(item.itemName)}>
+                            {item.equipped ? "Unequip" : "Equip"}
+                          </Button>
+                        )}
+                        {item.type === "consumable" && (
+                          <div className="flex gap-1 ml-auto items-center">
+                            <span className="text-[9px] text-muted-foreground/50 mr-0.5">Slot:</span>
+                            {[0, 1, 2, 3].map(slot => {
+                              const assigned = quickSlots[slot]?.itemName === item.itemName;
+                              return (
+                                <button
+                                  key={slot}
+                                  onClick={() => handleAssignSlot(slot, assigned ? null : item.itemName)}
+                                  className={`w-6 h-7 rounded text-[9px] font-bold border transition-colors
+                                    ${assigned ? "bg-primary text-primary-foreground border-primary" : "border-border/50 text-muted-foreground hover:border-primary/50"}`}
+                                >
+                                  {slot + 1}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             )}
           </CardContent>
         </Card>

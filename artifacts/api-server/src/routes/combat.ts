@@ -7,6 +7,7 @@ import {
   AttackPlayerBody,
 } from "@workspace/api-zod";
 import { getPlayerFromRow } from "./player";
+import { LOOT_TABLE, type InventoryItem } from "./inventory";
 
 const router: IRouter = Router();
 
@@ -92,6 +93,16 @@ router.post("/combat/:id/attack", async (req, res): Promise<void> => {
     updates.maxHp = newMaxHp;
     updates.potions = player.potions + (leveledUp ? 1 : 0);
     updates.hp = Math.max(1, newPlayerHp);
+    const drops = LOOT_TABLE.filter(l => Math.random() < l.chance);
+    if (drops.length > 0) {
+      const currentInventory: InventoryItem[] = (player.inventory as InventoryItem[] | null) ?? [];
+      for (const drop of drops) {
+        const existing = currentInventory.find(i => i.itemName === drop.itemName);
+        if (existing) { existing.quantity += 1; } else { currentInventory.push({ ...drop }); }
+      }
+      (updates as Record<string, unknown>).inventory = currentInventory;
+      message += ` Loot: ${drops.map(d => d.itemName).join(", ")}!`;
+    }
   } else if (newPlayerHp <= 0) {
     playerDied = true;
     message = `The ${player.enemyName} has slain you!`;
