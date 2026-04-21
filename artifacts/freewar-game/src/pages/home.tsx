@@ -759,7 +759,7 @@ export default function Game() {
           </div>
 
           {/* Return Home / Enter Wilderness */}
-          {!encounter?.hasEnemy && !inHousing && !inDungeon && (
+          {!inHousing && !inDungeon && (
             returnHomeCountdown !== null ? (
               <div className="flex gap-2">
                 <div className="flex-1 h-11 flex items-center justify-center bg-orange-950/30 border border-orange-700/40 rounded-md text-sm text-orange-300 font-mono">
