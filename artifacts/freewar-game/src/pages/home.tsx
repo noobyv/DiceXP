@@ -433,9 +433,13 @@ export default function Game() {
     document.addEventListener("pointerdown", onActivity);
     const interval = setInterval(() => {
       const idle = Date.now() - lastActivityRef.current;
+      console.log(`[AFK] idle ${Math.floor(idle / 1000)}s / ${AFK_MS / 1000}s`);
       if (idle >= AFK_MS) {
-        console.log("Player logged out due to inactivity");
-        notify({ title: "Logged out", description: "You were inactive for 5 minutes." });
+        // Clear immediately — prevents re-firing while React processes the re-render
+        clearInterval(interval);
+        console.log("[AFK] Logging out player due to inactivity");
+        // Guard notify in try/catch — a stale closure throw must never block the logout
+        try { notify({ title: "Logged out", description: "You were inactive for 5 minutes." }); } catch (_) {}
         handleRespawnRef.current();
       }
     }, 30_000);
