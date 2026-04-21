@@ -412,7 +412,10 @@ export default function Game() {
           refreshGameState();
           queryClient.invalidateQueries({ queryKey: getGetSpawnedEnemiesQueryKey() });
           setCombatLog((prev) => [result.message, ...prev].slice(0, 5));
-          if (result.enemyDefeated) notify({ title: "Victory!", description: `+${result.xpGained} XP, +${result.goldGained} Gold` });
+          if (result.enemyDefeated) {
+            notify({ title: "Victory!", description: `+${result.xpGained} XP, +${result.goldGained} Gold` });
+            fetchInventory();
+          }
           if (result.leveledUp) notify({ title: "Level Up!", description: "You grow stronger." });
           if (result.playerDied) notify({ title: "You Died", description: "Lost half your gold.", variant: "destructive" });
         },
