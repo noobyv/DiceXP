@@ -212,6 +212,18 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
   res.json(getPlayerFromRow(updated));
 });
 
+router.post("/player/:id/heal-ability", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid player ID" }); return; }
+  const [player] = await db.select().from(playersTable).where(eq(playersTable.id, id));
+  if (!player) { res.status(404).json({ error: "Player not found" }); return; }
+  if (player.hp >= player.maxHp) { res.status(400).json({ error: "HP is already full" }); return; }
+  const healAmount = Math.floor(player.maxHp * 0.4);
+  const newHp = Math.min(player.maxHp, player.hp + healAmount);
+  const [updated] = await db.update(playersTable).set({ hp: newHp }).where(eq(playersTable.id, id)).returning();
+  res.json(getPlayerFromRow(updated));
+});
+
 router.post("/player/:id/use-potion", async (req, res): Promise<void> => {
   const params = UsePotionParams.safeParse({ id: req.params.id });
   if (!params.success) {

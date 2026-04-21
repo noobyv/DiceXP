@@ -127,6 +127,9 @@ interface WorldState {
   wildernessPlayers: number;
 }
 
+const POTION_MAX_CHARGES = 3;
+const POTION_RECHARGE_MS = 120_000;
+
 export default function Game() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -169,6 +172,15 @@ export default function Game() {
   const serverWorldRef = useRef<string>('wilderness');
   // Tracks previous serverWorld to detect player-query-first race condition
   const prevServerWorldRef = useRef<string>('wilderness');
+
+  // Potion charge system — UI ability, not inventory
+  const [potionCharges, setPotionCharges] = useState(POTION_MAX_CHARGES);
+  const [nextChargeAt, setNextChargeAt] = useState<number | null>(null);
+  const [chargeProgress, setChargeProgress] = useState(0);
+  const potionChargesRef = useRef(POTION_MAX_CHARGES);
+  const nextChargeAtRef = useRef<number | null>(null);
+  potionChargesRef.current = potionCharges;
+  nextChargeAtRef.current = nextChargeAt;
 
   const playerId = myPlayerId ?? 0;
   const enabled = myPlayerId !== null;
