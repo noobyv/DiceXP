@@ -232,17 +232,19 @@ export default function Game() {
   const triggerStormTransition = useCallback(() => {
     if (isTransitioningRef.current) return;
     isTransitioningRef.current = true;
-    // Kick off the keyframe animation. onAnimationEnd on the overlay div drives
-    // the rest of the sequence — no timers, no rAF tricks needed.
+    // Mark prev as 'housing' immediately so the race-condition effect (which watches
+    // player query updates) never sees 'wilderness → housing' again for this collapse.
+    prevServerWorldRef.current = 'housing';
     setStormPhase('fading-out');
   }, []);
 
   // Called by the overlay's onAnimationEnd. Advances the phase state machine.
   const handleOverlayAnimationEnd = useCallback(() => {
     if (stormPhase === 'fading-out') {
-      // Screen is now fully black — stormPhase switch to 'fading-in' unblocks inHousing,
-      // which will now read the real serverWorld (housing) and show Town under the overlay
+      // Screen is fully black — set world override so Town renders under the overlay
+      // before the fade-in starts (player query may not have refetched yet)
       console.debug('[storm] fade-out done → switching to fading-in');
+      setWorldOverride('housing');
       setStormPhase('fading-in');
     } else if (stormPhase === 'fading-in') {
       // Fade-in complete — remove overlay and notify
@@ -303,7 +305,8 @@ export default function Game() {
   }, [wildernessSecsLeft, enabled, fetchWorldState]);
 
   useEffect(() => {
-    if (worldOverride !== null) setWorldOverride(null);
+    // Don't clear worldOverride mid-transition — it holds 'housing' for the fade-in phase
+    if (worldOverride !== null && !isTransitioningRef.current) setWorldOverride(null);
     if (player) playerRoleRef.current = player.role ?? "player";
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);

@@ -29,6 +29,10 @@ async function spawnWildernessMonsters() {
 }
 
 async function resetWilderness() {
+  // Bump expiry and version FIRST — before any await — so the setInterval check
+  // immediately sees a future expiry and cannot re-enter while DB work is in progress.
+  wildernessExpiresAt = Date.now() + 60_000;
+  wildernessVersion++;
   await pool.query(`
     UPDATE players
     SET world = 'housing',
@@ -42,8 +46,6 @@ async function resetWilderness() {
   `);
   await pool.query("DELETE FROM spawned_enemies WHERE y < 200");
   await spawnWildernessMonsters();
-  wildernessExpiresAt = Date.now() + 60_000;
-  wildernessVersion++;
 }
 
 export async function initWorld() {
