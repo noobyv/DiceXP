@@ -237,6 +237,8 @@ export default function Game() {
 
   const triggerStormTransition = useCallback(() => {
     if (isTransitioningRef.current) return;
+    // Only trigger if the player is actually in the wilderness — never for Town players.
+    if (serverWorldRef.current !== 'wilderness') return;
     isTransitioningRef.current = true;
     // Mark prev as 'housing' immediately so the race-condition effect (which watches
     // player query updates) never sees 'wilderness → housing' again for this collapse.
@@ -322,7 +324,15 @@ export default function Game() {
     if (returnHomeCountdown <= 0) {
       if (myPlayerId) {
         fetch(`/api/player/${myPlayerId}/return-home`, { method: "POST" })
-          .then(() => { setWorldOverride("housing"); refreshGameState(); setReturnHomeCountdown(null); })
+          .then(() => {
+            // Stamp prevServerWorldRef BEFORE refreshGameState() so the [player] effect
+            // sees prev='housing' when the query resolves — preventing the overlay from
+            // firing on a manual return (which would pass returnHomeCountdown===null too).
+            prevServerWorldRef.current = 'housing';
+            setWorldOverride("housing");
+            refreshGameState();
+            setReturnHomeCountdown(null);
+          })
           .catch(() => setReturnHomeCountdown(null));
       }
       return;
