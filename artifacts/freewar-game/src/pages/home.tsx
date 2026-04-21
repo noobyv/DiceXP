@@ -222,42 +222,51 @@ export default function Game() {
     refreshGameState();
   }, [queryClient, refreshGameState]);
 
+  // Guard prevents double-firing if two polls arrive at once during collapse
+  const isTransitioningRef = useRef(false);
+
+  const triggerStormTransition = useCallback(() => {
+    if (isTransitioningRef.current) return;
+    isTransitioningRef.current = true;
+    setStormOverlayOpacity(0);
+    setTimeout(() => setStormOverlayOpacity(1), 30);
+    setTimeout(() => {
+      refreshGameState();
+      setWorldOverride("housing");
+      setStormOverlayOpacity(0);
+      setTimeout(() => {
+        setStormOverlayOpacity(null);
+        isTransitioningRef.current = false;
+        notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
+      }, 750);
+    }, 780);
+  }, [refreshGameState, notify]);
+
+  const fetchWorldState = useCallback(async () => {
+    if (!enabled) return;
+    try {
+      const res = await fetch("/api/world-state");
+      if (!res.ok) return;
+      const data: WorldState = await res.json();
+      setWorldState(data);
+      if (prevWildernessVersion.current > 0 && data.wildernessVersion > prevWildernessVersion.current) {
+        triggerStormTransition();
+      }
+      prevWildernessVersion.current = data.wildernessVersion;
+    } catch {
+      // silent
+    }
+  }, [enabled, triggerStormTransition]);
+
+  // Normal world-state polling every 3s
   useEffect(() => {
     if (!enabled) return;
-    const fetchWorldState = async () => {
-      try {
-        const res = await fetch("/api/world-state");
-        if (res.ok) {
-          const data: WorldState = await res.json();
-          setWorldState(data);
-          if (prevWildernessVersion.current > 0 && data.wildernessVersion > prevWildernessVersion.current) {
-            // 1. Mount overlay at opacity 0 (invisible)
-            setStormOverlayOpacity(0);
-            // 2. Next frame → fade to black over 700ms
-            setTimeout(() => setStormOverlayOpacity(1), 30);
-            // 3. After fade-to-black completes → switch world, then fade back in
-            setTimeout(() => {
-              refreshGameState();
-              setWorldOverride("housing");
-              setStormOverlayOpacity(0);
-              // 4. After fade-in completes → remove overlay + notify
-              setTimeout(() => {
-                setStormOverlayOpacity(null);
-                notify({ title: "The wilderness collapsed!", description: "You've been returned to Town." });
-              }, 750);
-            }, 780);
-          }
-          prevWildernessVersion.current = data.wildernessVersion;
-        }
-      } catch {
-        // silent
-      }
-    };
     fetchWorldState();
-    const interval = setInterval(fetchWorldState, 8_000);
+    const interval = setInterval(fetchWorldState, 3_000);
     return () => clearInterval(interval);
-  }, [enabled]);
+  }, [enabled, fetchWorldState]);
 
+  // Countdown display — updates every second from the server expiry timestamp
   useEffect(() => {
     if (!worldState) return;
     const interval = setInterval(() => {
@@ -266,6 +275,11 @@ export default function Game() {
     }, 1000);
     return () => clearInterval(interval);
   }, [worldState]);
+
+  // When the local countdown hits 0, immediately check server instead of waiting up to 3s
+  useEffect(() => {
+    if (wildernessSecsLeft === 0 && enabled) fetchWorldState();
+  }, [wildernessSecsLeft, enabled, fetchWorldState]);
 
   useEffect(() => {
     if (worldOverride !== null) setWorldOverride(null);
