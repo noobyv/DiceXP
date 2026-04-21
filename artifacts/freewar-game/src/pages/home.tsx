@@ -837,9 +837,7 @@ export default function Game() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-2">
-            {canMoveNow && (
-              <p className="text-[10px] text-muted-foreground text-center mb-1.5">Tap a tile to move</p>
-            )}
+
             <div className={`grid ${inHousing ? "grid-cols-10" : "grid-cols-7"} gap-0.5 w-full`}>
               {grid}
             </div>
