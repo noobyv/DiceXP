@@ -942,22 +942,31 @@ export default function Game() {
             )}
           </Button>
 
-          {/* Dice — flex-2, larger main action */}
+          {/* Dice — flex-[2], fixed layout, no dynamic text inside */}
           <Button
             variant={stepsLeft > 0 ? "outline" : isCooldown ? "outline" : "secondary"}
-            className={`flex-[2] h-14 text-sm gap-2 ${isRolling ? "animate-pulse" : ""} ${isCooldown ? "border-orange-600/60 text-orange-400" : ""}`}
+            className={`flex-[2] h-14 flex-col gap-0.5 ${isRolling ? "animate-pulse" : ""} ${isCooldown ? "border-orange-600/60 text-orange-400" : ""}`}
             onClick={handleRollDice}
             disabled={isRolling || stepsLeft > 0 || isCooldown}
           >
             <Dices className={`w-5 h-5 ${isRolling ? "animate-spin" : isCooldown ? "animate-pulse text-orange-400" : ""}`} />
-            {isRolling
-              ? (diceValue ? `${DICE_FACES[diceValue]} rolling...` : "rolling...")
-              : stepsLeft > 0
-              ? `${DICE_FACES[diceValue ?? 1]} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`
-              : isCooldown
-              ? "Cooling down..."
-              : "Roll Dice"}
+            <span className="text-[10px] text-muted-foreground leading-none">
+              {isRolling ? "…" : isCooldown ? "Wait" : stepsLeft > 0 ? (DICE_FACES[diceValue ?? 1] ?? "🎲") : "Roll"}
+            </span>
           </Button>
+        </div>
+
+        {/* Steps indicator — outside the button row so layout never shifts */}
+        <div className="h-4 flex items-center justify-center">
+          {(stepsLeft > 0 || isRolling || isCooldown) && (
+            <span className="text-[11px] font-mono text-muted-foreground/70">
+              {isRolling
+                ? "Rolling…"
+                : isCooldown
+                ? "Cooling down…"
+                : `${DICE_FACES[diceValue ?? 1] ?? ""} ${stepsLeft} step${stepsLeft !== 1 ? "s" : ""} left`}
+            </span>
+          )}
         </div>
 
         {/* Quickslots — 4 slots always visible */}
