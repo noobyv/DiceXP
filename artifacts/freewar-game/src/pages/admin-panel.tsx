@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Wand2, MapPin, Skull, Gift, Terminal, ChevronDown, ChevronUp } from "lucide-react";
+import { Wand2, MapPin, Skull, Gift, Terminal, ChevronDown, ChevronUp, User } from "lucide-react";
 
 interface AdminPanelProps {
   playerId: number;
@@ -97,7 +97,9 @@ function parseCommand(
 export default function AdminPanel({ playerId, currentX, currentY, onWorldChanged }: AdminPanelProps) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
-  const [section, setSection] = useState<"tile" | "enemy" | "give" | "cmd" | null>(null);
+  const [section, setSection] = useState<"tile" | "enemy" | "give" | "cmd" | "dummy" | null>(null);
+  const [dummyName, setDummyName] = useState("");
+  const [dummyBusy, setDummyBusy] = useState(false);
 
   const [tileX, setTileX] = useState(String(currentX));
   const [tileY, setTileY] = useState(String(currentY));
@@ -386,6 +388,60 @@ export default function AdminPanel({ playerId, currentX, currentY, onWorldChange
                   Give Potion
                 </Button>
               </div>
+            </div>
+          )}
+        </div>
+
+        {/* Section: Spawn Dummy */}
+        <div>
+          <button
+            className="flex items-center gap-2 text-xs text-violet-300 w-full py-1"
+            onClick={() => toggleSection("dummy")}
+          >
+            <User className="w-3 h-3" /> Spawn Dummy Player
+            {section === "dummy" ? <ChevronUp className="w-3 h-3 ml-auto" /> : <ChevronDown className="w-3 h-3 ml-auto" />}
+          </button>
+          {section === "dummy" && (
+            <div className="space-y-2 pt-1">
+              <Input
+                value={dummyName}
+                onChange={(e) => setDummyName(e.target.value)}
+                placeholder={`Dummy_${currentX}_${currentY}`}
+                className="h-10 text-sm"
+              />
+              <Button
+                size="sm"
+                className="w-full h-10"
+                disabled={dummyBusy}
+                onClick={async () => {
+                  setDummyBusy(true);
+                  try {
+                    const res = await fetch("/api/admin/spawn-dummy", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        playerId,
+                        name: dummyName.trim() || undefined,
+                        x: currentX,
+                        y: currentY,
+                      }),
+                    });
+                    if (res.ok) {
+                      const d = await res.json();
+                      toast({ title: "Dummy spawned", description: `${d.name} at (${currentX},${currentY})` });
+                      setDummyName("");
+                      onWorldChanged();
+                    } else {
+                      const e = await res.json().catch(() => ({}));
+                      toast({ title: "Failed", description: e.error ?? "Unknown error", variant: "destructive" });
+                    }
+                  } finally {
+                    setDummyBusy(false);
+                  }
+                }}
+              >
+                Spawn Dummy Here
+              </Button>
             </div>
           )}
         </div>

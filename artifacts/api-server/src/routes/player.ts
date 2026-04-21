@@ -181,7 +181,7 @@ router.post("/player/:id/move", async (req, res): Promise<void> => {
 
   const updates: Partial<typeof playersTable.$inferInsert> = { x, y };
 
-  if (!player.enemyHp && player.world !== "housing") {
+  if (!player.enemyHp && player.world !== "housing" && player.role !== "moderator") {
     const encounter = rollEncounter(player.level, inDungeon);
     if (encounter) {
       updates.enemyName = encounter.name;

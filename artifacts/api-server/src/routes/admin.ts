@@ -142,4 +142,32 @@ router.post("/admin/give-item", async (req, res): Promise<void> => {
   res.json(getPlayerFromRow(updated));
 });
 
+router.post("/admin/spawn-dummy", async (req, res): Promise<void> => {
+  const { playerId, name, x, y } = req.body ?? {};
+  if (typeof playerId !== "number") {
+    res.status(400).json({ error: "Missing playerId" });
+    return;
+  }
+  const mod = await getModerator(playerId);
+  if (!mod) {
+    res.status(403).json({ error: "Not authorized. Moderator role required." });
+    return;
+  }
+  const dummyName = (typeof name === "string" && name.trim()) || `Dummy_${Date.now() % 10000}`;
+  const spawnX = typeof x === "number" ? x : mod.x;
+  const spawnY = typeof y === "number" ? y : mod.y;
+  const [dummy] = await db
+    .insert(playersTable)
+    .values({
+      name: dummyName,
+      hp: 100, maxHp: 100, gold: 0,
+      x: spawnX, y: spawnY,
+      potions: 0, level: 1, xp: 0,
+      role: "dummy",
+      world: mod.world,
+    })
+    .returning();
+  res.status(201).json(getPlayerFromRow(dummy));
+});
+
 export default router;

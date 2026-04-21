@@ -93,6 +93,7 @@ export default function Game() {
   const [isCooldown, setIsCooldown] = useState(false);
   const cooldownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
+  const playerRoleRef = useRef<string>("player");
   const [worldOverride, setWorldOverride] = useState<string | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>("players");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -194,6 +195,7 @@ export default function Game() {
 
   useEffect(() => {
     if (worldOverride !== null) setWorldOverride(null);
+    if (player) playerRoleRef.current = player.role ?? "player";
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
 
@@ -250,23 +252,27 @@ export default function Game() {
 
   const handleMove = useCallback(
     (direction: "up" | "down" | "left" | "right") => {
-      if (!myPlayerId || stepsLeft <= 0) return;
+      if (!myPlayerId) return;
+      const isMod = playerRoleRef.current === "moderator";
+      if (!isMod && stepsLeft <= 0) return;
       moveMutation.mutate(
         { id: myPlayerId, data: { direction } },
         {
           onSuccess: () => {
             refreshGameState();
             queryClient.invalidateQueries({ queryKey: getGetSpawnedEnemiesQueryKey() });
-            setStepsLeft((prev) => {
-              const next = prev - 1;
-              if (next === 0) {
-                setDiceValue(null);
-                setIsCooldown(true);
-                if (cooldownTimer.current) clearTimeout(cooldownTimer.current);
-                cooldownTimer.current = setTimeout(() => setIsCooldown(false), 1000);
-              }
-              return next;
-            });
+            if (!isMod) {
+              setStepsLeft((prev) => {
+                const next = prev - 1;
+                if (next === 0) {
+                  setDiceValue(null);
+                  setIsCooldown(true);
+                  if (cooldownTimer.current) clearTimeout(cooldownTimer.current);
+                  cooldownTimer.current = setTimeout(() => setIsCooldown(false), 1000);
+                }
+                return next;
+              });
+            }
           },
         }
       );
@@ -276,7 +282,8 @@ export default function Game() {
 
   const handleTileClick = useCallback(
     (worldX: number, worldY: number) => {
-      if (!player || stepsLeft <= 0 || moveMutation.isPending) return;
+      if (!player || moveMutation.isPending) return;
+      if (playerRoleRef.current !== "moderator" && stepsLeft <= 0) return;
       const dx = worldX - player.x;
       const dy = worldY - player.y;
       if (dx === 0 && dy === 0) return;
@@ -524,8 +531,8 @@ export default function Game() {
     (e) => e.x === player.x && e.y === player.y
   );
 
-  const canMoveNow = stepsLeft > 0 && !moveMutation.isPending && !isCooldown;
   const isModerator = player.role === "moderator";
+  const canMoveNow = isModerator || (stepsLeft > 0 && !moveMutation.isPending && !isCooldown);
   const onlineCount = allPlayers?.length ?? 1;
 
   const leaderboard = [...(allPlayers ?? [])]
