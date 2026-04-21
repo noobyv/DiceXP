@@ -415,6 +415,10 @@ export default function Game() {
   };
 
   const handleRespawn = () => {
+    const idToLogout = myPlayerId;
+    if (idToLogout) {
+      fetch(`/api/player/${idToLogout}/logout`, { method: "POST" }).catch(() => {});
+    }
     localStorage.removeItem(PLAYER_ID_KEY);
     setMyPlayerId(null);
     setDiceValue(null);

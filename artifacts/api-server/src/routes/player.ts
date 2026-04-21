@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gt, sql } from "drizzle-orm";
 import { db, playersTable, tilesTable, spawnedEnemiesTable } from "@workspace/db";
 import {
   CreatePlayerBody,
@@ -72,7 +72,10 @@ function rollEncounter(playerLevel: number, inDungeon: boolean): {
 }
 
 router.get("/players", async (_req, res): Promise<void> => {
-  const players = await db.select().from(playersTable);
+  const players = await db
+    .select()
+    .from(playersTable)
+    .where(gt(playersTable.lastSeenAt, sql`now() - interval '30 seconds'`));
   const summaries = players.map((p) => ({
     id: p.id,
     name: p.name,
@@ -82,6 +85,7 @@ router.get("/players", async (_req, res): Promise<void> => {
     x: p.x,
     y: p.y,
     role: p.role,
+    world: p.world,
   }));
   res.json(summaries);
 });
@@ -103,9 +107,10 @@ router.get("/player/:id", async (req, res): Promise<void> => {
     return;
   }
   const [player] = await db
-    .select()
-    .from(playersTable)
-    .where(eq(playersTable.id, params.data.id));
+    .update(playersTable)
+    .set({ lastSeenAt: sql`now()` })
+    .where(eq(playersTable.id, params.data.id))
+    .returning();
   if (!player) {
     res.status(404).json({ error: "Player not found" });
     return;
@@ -312,6 +317,19 @@ router.post("/player/:id/engage", async (req, res): Promise<void> => {
     .where(eq(playersTable.id, params.data.id))
     .returning();
   res.json(getPlayerFromRow(updated));
+});
+
+router.post("/player/:id/logout", async (req, res): Promise<void> => {
+  const params = GetPlayerParams.safeParse({ id: req.params.id });
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid player ID" });
+    return;
+  }
+  await db
+    .update(playersTable)
+    .set({ lastSeenAt: sql`'epoch'::timestamptz` })
+    .where(eq(playersTable.id, params.data.id));
+  res.json({ ok: true });
 });
 
 router.post("/player/:id/exit-dungeon", async (req, res): Promise<void> => {

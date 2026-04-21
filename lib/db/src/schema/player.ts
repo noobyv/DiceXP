@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -21,6 +21,7 @@ export const playersTable = pgTable("players", {
   dungeonReturnX: integer("dungeon_return_x"),
   dungeonReturnY: integer("dungeon_return_y"),
   world: text("world").notNull().default("wilderness"),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(),
 });
 
 export const insertPlayerSchema = createInsertSchema(playersTable).omit({
