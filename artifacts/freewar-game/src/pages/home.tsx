@@ -96,6 +96,7 @@ export default function Game() {
   const playerRoleRef = useRef<string>("player");
   const [worldOverride, setWorldOverride] = useState<string | null>(null);
   const [sideTab, setSideTab] = useState<SideTab>("players");
+  const [selectedPvpTarget, setSelectedPvpTarget] = useState<{ id: number; name: string } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsDisabled, setNotificationsDisabled] = useState(
     () => localStorage.getItem(NOTIF_KEY) === "true"
@@ -538,6 +539,9 @@ export default function Game() {
   const isModerator = player.role === "moderator";
   const canMoveNow = isModerator || (stepsLeft > 0 && !moveMutation.isPending && !isCooldown);
   const effectiveSideTab = (!inHousing && sideTab === "leaderboard") ? "players" : sideTab;
+  // Auto-clear PvP selection if target walked off this tile
+  const validSelectedPvpTarget = selectedPvpTarget && playersAtMyPosition.some(p => p.id === selectedPvpTarget.id)
+    ? selectedPvpTarget : null;
   const onlineCount = allPlayers?.length ?? 1;
 
   const leaderboard = [...(allPlayers ?? [])]
@@ -878,56 +882,77 @@ export default function Game() {
                 ) : (
                   <div className="space-y-2">
                     {playersAtMyPosition.map((p) => (
-                      <div key={p.id} className="flex items-center gap-2">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex justify-between text-xs mb-0.5">
-                            <span className="text-amber-300 font-medium truncate">{p.name}</span>
-                            <span className="text-muted-foreground shrink-0">Lvl {p.level}</span>
-                          </div>
-                          <Progress value={(p.hp / p.maxHp) * 100} className="h-1.5 [&>div]:bg-red-500" />
-                        </div>
-                        {!inHousing && (
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            className="h-11 px-4 shrink-0 text-xs"
-                            onClick={() => handleAttackPlayer(p.id, p.name)}
-                            disabled={attackPlayerMutation.isPending}
-                          >
-                            <Swords className="w-3 h-3 mr-1" /> Attack
-                          </Button>
+                      <button
+                        key={p.id}
+                        className={`w-full text-left rounded p-1.5 transition-colors ${validSelectedPvpTarget?.id === p.id ? "bg-red-950/40 ring-1 ring-red-700/50" : "hover:bg-muted/20"}`}
+                        onClick={() => !inHousing && setSelectedPvpTarget(
+                          validSelectedPvpTarget?.id === p.id ? null : { id: p.id, name: p.name }
                         )}
-                      </div>
+                      >
+                        <div className="flex justify-between text-xs mb-0.5">
+                          <span className="text-amber-300 font-medium truncate">{p.name}</span>
+                          <span className="text-muted-foreground shrink-0">Lvl {p.level}</span>
+                        </div>
+                        <Progress value={(p.hp / p.maxHp) * 100} className="h-1.5 [&>div]:bg-red-500" />
+                      </button>
                     ))}
+                    {!inHousing && validSelectedPvpTarget && (
+                      <Button
+                        variant="destructive"
+                        className="w-full h-11 text-sm gap-2"
+                        onClick={() => {
+                          handleAttackPlayer(validSelectedPvpTarget.id, validSelectedPvpTarget.name);
+                        }}
+                        disabled={attackPlayerMutation.isPending}
+                      >
+                        <Swords className="w-4 h-4" />
+                        Fight {validSelectedPvpTarget.name}
+                      </Button>
+                    )}
+                    {!inHousing && !validSelectedPvpTarget && (
+                      <p className="text-[10px] text-muted-foreground text-center pt-1">Tap a player to select, then Fight</p>
+                    )}
                   </div>
                 )}
               </>
             )}
             {effectiveSideTab === "monsters" && !inHousing && (
               <div className="space-y-2">
-                {/* Active encounter info — lives here, not as a standalone card */}
+                {/* Active encounter — enemy info + Attack button */}
                 {encounter?.hasEnemy && encounter.enemy && (
-                  <div className="rounded border border-red-800/40 bg-red-950/20 p-2 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-red-400 font-serif flex items-center gap-1.5">
-                        <Sword className="w-3 h-3" /> {encounter.enemy.name}
-                        {inDungeon && <span className="text-[10px] text-red-500 font-sans">(dungeon)</span>}
-                      </span>
-                      <span className="text-muted-foreground">Lvl {encounter.enemy.level}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-red-400 shrink-0">HP</span>
-                      <Progress value={(encounter.enemy.hp / encounter.enemy.maxHp) * 100} className="h-2 flex-1 [&>div]:bg-red-500" />
-                      <span className="text-xs text-red-400 shrink-0">{encounter.enemy.hp}/{encounter.enemy.maxHp}</span>
-                    </div>
-                    {combatLog.length > 0 && (
-                      <div className="bg-background/60 rounded border border-border p-1.5 space-y-0.5 max-h-16 overflow-y-auto">
-                        {combatLog.map((log, i) => (
-                          <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>{log}</p>
-                        ))}
+                  <>
+                    <div className="rounded border border-red-800/40 bg-red-950/20 p-2 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-red-400 font-serif flex items-center gap-1.5">
+                          <Sword className="w-3 h-3" /> {encounter.enemy.name}
+                          {inDungeon && <span className="text-[10px] text-red-500 font-sans">(dungeon)</span>}
+                        </span>
+                        <span className="text-muted-foreground">Lvl {encounter.enemy.level}</span>
                       </div>
-                    )}
-                  </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-red-400 shrink-0">HP</span>
+                        <Progress value={(encounter.enemy.hp / encounter.enemy.maxHp) * 100} className="h-2 flex-1 [&>div]:bg-red-500" />
+                        <span className="text-xs text-red-400 shrink-0">{encounter.enemy.hp}/{encounter.enemy.maxHp}</span>
+                      </div>
+                      {combatLog.length > 0 && (
+                        <div className="bg-background/60 rounded border border-border p-1.5 space-y-0.5 max-h-16 overflow-y-auto">
+                          {combatLog.map((log, i) => (
+                            <p key={i} className={`text-xs font-mono ${i === 0 ? "text-foreground" : "text-muted-foreground opacity-60"}`}>{log}</p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {/* Fight button — sole way to attack the active monster */}
+                    <Button
+                      variant="destructive"
+                      className="w-full h-11 text-sm gap-2"
+                      onClick={handleAttackMonster}
+                      disabled={attackMutation.isPending}
+                    >
+                      <Crosshair className="w-4 h-4" />
+                      Fight {encounter.enemy.name}
+                    </Button>
+                  </>
                 )}
                 {/* Post-combat log */}
                 {!encounter?.hasEnemy && combatLog.length > 0 && (
@@ -937,32 +962,34 @@ export default function Game() {
                     ))}
                   </div>
                 )}
-                {/* Spawned enemies list */}
-                {enemiesAtMyPosition.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-3">No monsters here</p>
-                ) : (
-                  <div className="space-y-2">
-                    {enemiesAtMyPosition.map((e) => (
-                      <div key={e.id} className="flex items-center gap-2">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex justify-between text-xs">
-                            <span className="text-red-300 font-medium flex items-center gap-1">
-                              <Skull className="w-3 h-3" /> {e.name}
-                            </span>
-                            <span className="text-muted-foreground shrink-0">Lvl {e.level} · HP {e.level * 30}</span>
+                {/* Spawned enemies — only when no active encounter */}
+                {!encounter?.hasEnemy && (
+                  enemiesAtMyPosition.length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-3">No monsters here</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {enemiesAtMyPosition.map((e) => (
+                        <div key={e.id} className="flex items-center gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex justify-between text-xs">
+                              <span className="text-red-300 font-medium flex items-center gap-1">
+                                <Skull className="w-3 h-3" /> {e.name}
+                              </span>
+                              <span className="text-muted-foreground shrink-0">Lvl {e.level} · HP {e.level * 30}</span>
+                            </div>
                           </div>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-11 px-4 shrink-0 text-xs bg-red-900 hover:bg-red-800"
+                            onClick={handleEngageMonster}
+                          >
+                            <Sword className="w-3 h-3 mr-1" /> Fight!
+                          </Button>
                         </div>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="h-11 px-4 shrink-0 text-xs bg-red-900 hover:bg-red-800"
-                          onClick={handleEngageMonster}
-                        >
-                          <Sword className="w-3 h-3 mr-1" /> Fight!
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )
                 )}
               </div>
             )}
@@ -1005,36 +1032,13 @@ export default function Game() {
       )}
 
       {/* Bottom Controls */}
-      <div className={`px-3 pt-3 pb-4 border-t shrink-0 ${inHousing ? "bg-blue-950/10 border-blue-900/30" : inDungeon ? "bg-red-950/20 border-red-900/40" : "bg-card border-border"}`}>
-        {encounter?.hasEnemy ? (
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              className="flex-1 h-16 text-sm flex-col gap-1"
-              disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
-              onClick={handleUsePotion}
-            >
-              <Heart className="w-5 h-5 text-red-500" />
-              <span>Potion ({player.potions})</span>
-            </Button>
-            <Button
-              variant="destructive"
-              className="flex-[2] h-16 text-lg font-serif"
-              onClick={handleAttackMonster}
-              disabled={attackMutation.isPending}
-            >
-              <Crosshair className="w-6 h-6 mr-2" />
-              ATTACK
-            </Button>
-          </div>
-        ) : (
-          <button
-            className="text-xs text-muted-foreground/40 hover:text-muted-foreground underline-offset-2 hover:underline w-full text-center transition-colors"
-            onClick={handleRespawn}
-          >
-            Switch character
-          </button>
-        )}
+      <div className="px-3 pt-2 pb-4 border-t border-border shrink-0 bg-card">
+        <button
+          className="text-xs text-muted-foreground/40 hover:text-muted-foreground underline-offset-2 hover:underline w-full text-center transition-colors"
+          onClick={handleRespawn}
+        >
+          Switch character
+        </button>
       </div>
     </div>
   );
