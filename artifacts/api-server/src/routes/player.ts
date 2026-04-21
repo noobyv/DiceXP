@@ -16,6 +16,20 @@ const MAP_MIN = 0;
 const MAP_MAX = 20;
 const DUNGEON_OFFSET = 500;
 
+const POTION_MAX_CHARGES = 3;
+const POTION_RECHARGE_MS = 120_000;
+
+function computePotionCharges(charges: number, nextAt: number | null): { charges: number; nextAt: number | null } {
+  if (charges >= POTION_MAX_CHARGES || nextAt === null) {
+    return { charges: Math.min(charges, POTION_MAX_CHARGES), nextAt: null };
+  }
+  let c = charges;
+  let n = nextAt;
+  const now = Date.now();
+  while (now >= n && c < POTION_MAX_CHARGES) { c++; n += POTION_RECHARGE_MS; }
+  return { charges: c, nextAt: c >= POTION_MAX_CHARGES ? null : n };
+}
+
 const ADMIN_CODE = process.env.ADMIN_CODE ?? "SHADOW_MOD";
 
 const ENEMY_POOL = [
@@ -38,6 +52,10 @@ const DUNGEON_ENEMY_POOL = [
 ];
 
 export function getPlayerFromRow(row: typeof playersTable.$inferSelect) {
+  const { charges, nextAt } = computePotionCharges(
+    row.potionCharges ?? POTION_MAX_CHARGES,
+    row.nextPotionChargeAt ?? null
+  );
   return {
     id: row.id,
     name: row.name,
@@ -53,6 +71,8 @@ export function getPlayerFromRow(row: typeof playersTable.$inferSelect) {
     dungeonReturnX: row.dungeonReturnX ?? null,
     dungeonReturnY: row.dungeonReturnY ?? null,
     world: row.world,
+    potionCharges: charges,
+    nextPotionChargeAt: nextAt,
   };
 }
 
@@ -217,10 +237,17 @@ router.post("/player/:id/heal-ability", async (req, res): Promise<void> => {
   if (isNaN(id)) { res.status(400).json({ error: "Invalid player ID" }); return; }
   const [player] = await db.select().from(playersTable).where(eq(playersTable.id, id));
   if (!player) { res.status(404).json({ error: "Player not found" }); return; }
+  const { charges, nextAt } = computePotionCharges(player.potionCharges ?? POTION_MAX_CHARGES, player.nextPotionChargeAt ?? null);
+  if (charges <= 0) { res.status(400).json({ error: "No charges available" }); return; }
   if (player.hp >= player.maxHp) { res.status(400).json({ error: "HP is already full" }); return; }
+  const newCharges = charges - 1;
+  // If going from max → one used, start the recharge clock; otherwise keep existing timer
+  const newNextAt = charges === POTION_MAX_CHARGES ? Date.now() + POTION_RECHARGE_MS : nextAt;
   const healAmount = Math.floor(player.maxHp * 0.4);
   const newHp = Math.min(player.maxHp, player.hp + healAmount);
-  const [updated] = await db.update(playersTable).set({ hp: newHp }).where(eq(playersTable.id, id)).returning();
+  const [updated] = await db.update(playersTable)
+    .set({ hp: newHp, potionCharges: newCharges, nextPotionChargeAt: newNextAt })
+    .where(eq(playersTable.id, id)).returning();
   res.json(getPlayerFromRow(updated));
 });
 

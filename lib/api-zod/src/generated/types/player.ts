@@ -20,4 +20,6 @@ export interface Player {
   role: string;
   dungeonReturnX?: number | null;
   dungeonReturnY?: number | null;
+  potionCharges: number;
+  nextPotionChargeAt: number | null;
 }

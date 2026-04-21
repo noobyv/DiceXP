@@ -173,14 +173,8 @@ export default function Game() {
   // Tracks previous serverWorld to detect player-query-first race condition
   const prevServerWorldRef = useRef<string>('wilderness');
 
-  // Potion charge system — UI ability, not inventory
-  const [potionCharges, setPotionCharges] = useState(POTION_MAX_CHARGES);
-  const [nextChargeAt, setNextChargeAt] = useState<number | null>(null);
+  // Cooldown circle progress (0–1), recomputed from server's nextPotionChargeAt every 250ms
   const [chargeProgress, setChargeProgress] = useState(0);
-  const potionChargesRef = useRef(POTION_MAX_CHARGES);
-  const nextChargeAtRef = useRef<number | null>(null);
-  potionChargesRef.current = potionCharges;
-  nextChargeAtRef.current = nextChargeAt;
 
   const playerId = myPlayerId ?? 0;
   const enabled = myPlayerId !== null;
@@ -355,6 +349,19 @@ export default function Game() {
   // the player query update, so we depend on `player` as the trigger.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
+
+  // Update cooldown circle progress every 250ms from server-tracked nextPotionChargeAt
+  useEffect(() => {
+    const tick = () => {
+      const nextAt = player?.nextPotionChargeAt ?? null;
+      if (nextAt === null) { setChargeProgress(0); return; }
+      const elapsed = POTION_RECHARGE_MS - (nextAt - Date.now());
+      setChargeProgress(Math.max(0, Math.min(1, elapsed / POTION_RECHARGE_MS)));
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [player?.nextPotionChargeAt]);
 
   const handleCreatePlayer = (e: React.FormEvent) => {
     e.preventDefault();
@@ -539,17 +546,14 @@ export default function Game() {
     );
   };
 
-  const handleUsePotion = () => {
-    if (!myPlayerId || !player || player.potions <= 0 || player.hp >= player.maxHp) return;
-    potionMutation.mutate(
-      { id: myPlayerId },
-      {
-        onSuccess: () => {
-          refreshGameState();
-          notify({ title: "Healed", description: "Your wounds close." });
-        },
-      }
-    );
+  const handleUsePotion = async () => {
+    if (!myPlayerId || !player || player.potionCharges <= 0 || player.hp >= player.maxHp) return;
+    try {
+      const res = await fetch(`/api/player/${myPlayerId}/heal-ability`, { method: "POST" });
+      if (!res.ok) return;
+      refreshGameState();
+      notify({ title: "Healed", description: "Your wounds close." });
+    } catch { /* silent */ }
   };
 
   const handleEnterDungeon = () => {
@@ -1086,19 +1090,41 @@ export default function Game() {
 
         {/* Potion · Home · Dice — single aligned row */}
         <div className="flex gap-2 items-stretch">
-          {/* Potion — flex-1 */}
-          <Button
-            variant="outline"
-            className="flex-1 h-14 flex-col gap-0.5 relative"
-            disabled={player.potions <= 0 || player.hp >= player.maxHp || potionMutation.isPending}
-            onClick={handleUsePotion}
-          >
-            <Heart className="w-5 h-5 text-red-500" />
-            <span className="text-[10px] text-muted-foreground">Potion</span>
-            <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
-              {player.potions}
-            </span>
-          </Button>
+          {/* Potion — flex-1, charge-based ability */}
+          <div className="flex-1 relative">
+            <Button
+              variant="outline"
+              className="w-full h-14 flex-col gap-0.5 relative"
+              disabled={player.potionCharges <= 0 || player.hp >= player.maxHp}
+              onClick={handleUsePotion}
+            >
+              <Heart className="w-5 h-5 text-red-500" />
+              <span className="text-[10px] text-muted-foreground">Potion</span>
+              <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-background">
+                {player.potionCharges}
+              </span>
+            </Button>
+            {/* Cooldown ring — only visible while recharging */}
+            {player.potionCharges < POTION_MAX_CHARGES && (
+              <svg
+                className="absolute pointer-events-none"
+                style={{ width: 58, height: 58, top: "50%", left: "50%", transform: "translate(-50%,-50%) rotate(-90deg)" }}
+                viewBox="0 0 58 58"
+              >
+                <circle cx="29" cy="29" r="26" fill="none" stroke="rgb(239 68 68 / 0.15)" strokeWidth="3" />
+                <circle
+                  cx="29" cy="29" r="26"
+                  fill="none"
+                  stroke="#ef4444"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 26}
+                  strokeDashoffset={(1 - chargeProgress) * 2 * Math.PI * 26}
+                  style={{ transition: "stroke-dashoffset 0.25s linear" }}
+                />
+              </svg>
+            )}
+          </div>
 
           {/* Home / Wilderness / Cancel — same element, same size always */}
           {!inDungeon && (

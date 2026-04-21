@@ -50,6 +50,8 @@ export const GetPlayerResponse = zod.object({
   role: zod.string(),
   dungeonReturnX: zod.number().nullish(),
   dungeonReturnY: zod.number().nullish(),
+  potionCharges: zod.number(),
+  nextPotionChargeAt: zod.number().nullable(),
 });
 
 /**
@@ -85,6 +87,8 @@ export const MovePlayerResponse = zod.object({
   role: zod.string(),
   dungeonReturnX: zod.number().nullish(),
   dungeonReturnY: zod.number().nullish(),
+  potionCharges: zod.number(),
+  nextPotionChargeAt: zod.number().nullable(),
 });
 
 /**
@@ -108,6 +112,8 @@ export const UsePotionResponse = zod.object({
   role: zod.string(),
   dungeonReturnX: zod.number().nullish(),
   dungeonReturnY: zod.number().nullish(),
+  potionCharges: zod.number(),
+  nextPotionChargeAt: zod.number().nullable(),
 });
 
 /**
@@ -131,6 +137,8 @@ export const EnterDungeonResponse = zod.object({
   role: zod.string(),
   dungeonReturnX: zod.number().nullish(),
   dungeonReturnY: zod.number().nullish(),
+  potionCharges: zod.number(),
+  nextPotionChargeAt: zod.number().nullable(),
 });
 
 /**
@@ -154,6 +162,8 @@ export const ExitDungeonResponse = zod.object({
   role: zod.string(),
   dungeonReturnX: zod.number().nullish(),
   dungeonReturnY: zod.number().nullish(),
+  potionCharges: zod.number(),
+  nextPotionChargeAt: zod.number().nullable(),
 });
 
 /**
@@ -198,6 +208,8 @@ export const AttackEnemyResponse = zod.object({
     role: zod.string(),
     dungeonReturnX: zod.number().nullish(),
     dungeonReturnY: zod.number().nullish(),
+    potionCharges: zod.number(),
+    nextPotionChargeAt: zod.number().nullable(),
   }),
   enemy: zod.object({
     name: zod.string(),
@@ -238,6 +250,8 @@ export const AttackPlayerResponse = zod.object({
     role: zod.string(),
     dungeonReturnX: zod.number().nullish(),
     dungeonReturnY: zod.number().nullish(),
+    potionCharges: zod.number(),
+    nextPotionChargeAt: zod.number().nullable(),
   }),
   target: zod.object({
     id: zod.number(),
@@ -253,6 +267,8 @@ export const AttackPlayerResponse = zod.object({
     role: zod.string(),
     dungeonReturnX: zod.number().nullish(),
     dungeonReturnY: zod.number().nullish(),
+    potionCharges: zod.number(),
+    nextPotionChargeAt: zod.number().nullable(),
   }),
   attackerDamage: zod.number(),
   targetDamage: zod.number(),
@@ -347,4 +363,6 @@ export const AdminGiveItemResponse = zod.object({
   role: zod.string(),
   dungeonReturnX: zod.number().nullish(),
   dungeonReturnY: zod.number().nullish(),
+  potionCharges: zod.number(),
+  nextPotionChargeAt: zod.number().nullable(),
 });

@@ -52,6 +52,12 @@ export async function initWorld() {
   await pool.query(
     "ALTER TABLE players ADD COLUMN IF NOT EXISTS world text DEFAULT 'wilderness' NOT NULL"
   );
+  await pool.query(
+    "ALTER TABLE players ADD COLUMN IF NOT EXISTS potion_charges integer DEFAULT 3 NOT NULL"
+  );
+  await pool.query(
+    "ALTER TABLE players ADD COLUMN IF NOT EXISTS next_potion_charge_at bigint"
+  );
   await spawnWildernessMonsters();
   setInterval(async () => {
     try {
